@@ -126,6 +126,11 @@ ahora (la chica que factura podría sumarse después: habría que darle acceso a
   El grupo de una factura se toma del cliente en el momento (cambiar el grupo reagrupa todo).
 - Lista: buscar (cliente, razón social, CUIT, Nº, texto de ítems, período), tipo, grupo, cliente, fechas; total filtrado.
   Detalle: datos + ítems; se corrigen cliente, tipo y período; "Borrar de la lista".
+- **Anular** (pedido de Diego 10/12/2026): botón por fila → motivo (texto libre con sugerencias) + **Nº de Nota de
+  Crédito** obligatorio ("15" = mismo punto de venta de la factura; "3-15" o "00003-00000015") + fecha (hoy).
+  Se guarda `anulada: { motivo, notaCredito: 'PPPPP-NNNNNNNN', fecha, en }`. La factura queda en la lista tachada
+  con "ANULADA"; **no suma** en totales (lista ni clientes). Filtro "Solo vigentes / Solo anuladas". Se puede
+  deshacer desde el detalle. Avisa si esa NC ya anula otra. (Las NC no se cargan como PDF por ahora.)
 - Pendiente / ideas: más filtros y búsquedas (pedido para después), marcar cotización "Facturada" al cargar, acceso
   para la chica, TXT para avisar facturas sin PDF.
 
@@ -181,6 +186,6 @@ Importador: descarta filas "caca*", unifica proveedores por mayúsculas/espacios
 (Firefox es snap: guardar capturas en el home, no en /tmp). `_prueba/index.html` se genera desde `index.html`
 (import map + base href): regenerarlo si cambia el HTML. Para frenar el servidor: `kill` por PID
 (no `pkill -f` con la ruta: mata al propio shell).
-Facturas: `_prueba/facturas.html?paso=tipo|cargar|cargar-pocos|crear|creado|meses|revisado|guardado|lista|lista-buscar|lista-imde|lista-extras|detalle|clientes|cliente-editar|vacio&pdf=1`
+Facturas: `_prueba/facturas.html?paso=tipo|cargar|cargar-pocos|crear|creado|meses|revisado|guardado|lista|lista-buscar|lista-imde|lista-extras|detalle|anular|anulada|anulada-filtro|anulada-detalle|clientes|cliente-editar|vacio&pdf=1`
 (`&pdf=1` alarga la demora de la captura a 18 s). Usa los PDF reales copiados en `_prueba/facturas/` (+ `lista.json`)
 y clientes de ejemplo sembrados en el stub. `_prueba/leer.html` lee todos y manda el resultado a `_prueba/salida.json`.

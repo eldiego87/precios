@@ -389,14 +389,17 @@ function textoDeFactura(f) {
   return normalizar([
     c?.nombre, c?.razonSocial, c?.grupo, f.receptor?.razonSocial, f.receptor?.doc, f.clinica, f.categoria, fmtPeriodo(f.periodo),
     f.numero, String(f.numero).padStart(8, '0'), fmtComprobante(f), fmtFecha(f.fecha), ...(f.items || []).map((i) => i.descripcion),
+    f.anulada ? `anulada ${f.anulada.motivo} nota de credito ${f.anulada.notaCredito} ${Number(f.anulada.notaCredito.split('-')[1])}` : '',
   ].join(' '));
 }
 
 function facturasFiltradas() {
   const palabras = normalizar($('f-buscar').value).split(' ').filter(Boolean);
   const cat = $('f-categoria').value, grupo = $('f-grupo').value, cli = $('f-cliente').value;
-  const desde = $('f-desde').value, hasta = $('f-hasta').value;
+  const desde = $('f-desde').value, hasta = $('f-hasta').value, est = $('f-estado').value;
   return estado.facturas.filter((f) => {
+    if (est === 'vigentes' && f.anulada) return false;
+    if (est === 'anuladas' && !f.anulada) return false;
     if (cat && f.categoria !== cat) return false;
     if (grupo === '-' ? grupoDe(f) : grupo && grupoDe(f) !== grupo) return false;
     if (cli === '-' ? f.clienteId : cli && f.clienteId !== cli) return false;
@@ -409,30 +412,83 @@ function facturasFiltradas() {
 
 function dibujarFacturas() {
   const lista = facturasFiltradas();
-  const total = lista.reduce((s, f) => s + (f.total || 0), 0);
+  const total = lista.reduce((s, f) => s + (f.anulada ? 0 : f.total || 0), 0);
+  const anuladas = lista.filter((f) => f.anulada).length;
   $('lista-resumen').textContent = estado.facturas.length
     ? `${lista.length} de ${estado.facturas.length} ${estado.facturas.length === 1 ? 'factura' : 'facturas'} · total ${pesos(total)}`
+      + (anuladas ? ` (${anuladas} ${anuladas === 1 ? 'anulada no suma' : 'anuladas no suman'})` : '')
     : 'Todavía no cargaste facturas: andá a «Cargar».';
   $('tabla-facturas').tBodies[0].innerHTML = lista.map((f) => {
     const c = clientePorId(f.clienteId);
-    return `<tr data-id="${esc(f.id)}" class="clic">
+    const a = f.anulada;
+    return `<tr data-id="${esc(f.id)}" class="clic ${a ? 'anulada' : ''}">
       <td>${esc(fmtFecha(f.fecha))}</td>
       <td>${esc(fmtComprobante(f))}</td>
       <td>${c ? `<strong>${esc(c.nombre)}</strong>` : '<span class="alerta-txt">sin cliente</span>'}<small>${esc(f.clinica || f.receptor?.razonSocial || '')}</small></td>
       <td>${esc(grupoDe(f))}</td>
       <td><span class="chip ${esc((f.categoria || '').split(' ')[0].toLowerCase())}">${esc(f.categoria || '—')}</span>${f.periodo ? `<small>${esc(fmtPeriodo(f.periodo))}</small>` : ''}</td>
-      <td class="num">${esc(pesos(f.total))}</td>
+      <td class="num"><span class="importe">${esc(pesos(f.total))}</span>${a ? `<small>NC ${esc(a.notaCredito)}</small>` : ''}</td>
+      <td class="celda-anular">${a
+    ? `<span class="marca mal" title="${esc(a.motivo)} · ${esc(fmtFecha(a.fecha))}">ANULADA</span><small>${esc(a.motivo)}</small>`
+    : '<button class="btn chico peligro" data-anular type="button">Anular</button>'}</td>
     </tr>`;
   }).join('');
 }
-['f-buscar', 'f-categoria', 'f-grupo', 'f-cliente', 'f-desde', 'f-hasta'].forEach((id) => $(id).addEventListener('input', dibujarFacturas));
+['f-buscar', 'f-categoria', 'f-grupo', 'f-cliente', 'f-estado', 'f-desde', 'f-hasta'].forEach((id) => $(id).addEventListener('input', dibujarFacturas));
 $('f-limpiar').addEventListener('click', () => {
-  ['f-buscar', 'f-categoria', 'f-grupo', 'f-cliente', 'f-desde', 'f-hasta'].forEach((id) => { $(id).value = ''; });
+  ['f-buscar', 'f-categoria', 'f-grupo', 'f-cliente', 'f-estado', 'f-desde', 'f-hasta'].forEach((id) => { $(id).value = ''; });
   dibujarFacturas();
 });
 $('tabla-facturas').addEventListener('click', (e) => {
   const tr = e.target.closest('tr[data-id]');
-  if (tr) abrirFactura(estado.facturas.find((f) => f.id === tr.dataset.id));
+  if (!tr) return;
+  const f = estado.facturas.find((x) => x.id === tr.dataset.id);
+  if (e.target.closest('[data-anular]')) abrirAnular(f);
+  else abrirFactura(f);
+});
+
+// ---- Anular: motivo + Nº de la Nota de Crédito (la factura queda en la lista, marcada, y no suma en los totales)
+const fa = $('form-anular');
+let facturaAnulando = null;
+const hoyISO = () => `${hoy.getFullYear()}-${dos(hoy.getMonth() + 1)}-${dos(hoy.getDate())}`;
+function abrirAnular(f) {
+  facturaAnulando = f;
+  fa.reset();
+  $('anular-titulo').textContent = fmtComprobante(f);
+  const c = clientePorId(f.clienteId);
+  $('anular-datos').textContent = `${fmtFecha(f.fecha)} · ${c?.nombre || f.receptor?.razonSocial || ''} · ${pesos(f.total)}`;
+  fa.fecha.value = hoyISO();
+  $('anular-error').hidden = true;
+  $('dlg-anular').showModal();
+  fa.motivo.focus();
+}
+/** "15" → "00003-00000015" (punto de venta de la factura); "3-15" o "00003-00000015" → "00003-00000015". */
+function numeroNotaCredito(texto, pvFactura) {
+  const partes = String(texto || '').trim().split(/[-\s/]+/).filter(Boolean);
+  if (!partes.length || partes.length > 2 || !partes.every((p) => /^\d+$/.test(p))) return null;
+  const [pv, n] = partes.length === 2 ? partes : [pvFactura, partes[0]];
+  if (!Number(n) || String(Number(pv)).length > 5 || String(Number(n)).length > 8) return null;
+  return `${String(Number(pv)).padStart(5, '0')}-${String(Number(n)).padStart(8, '0')}`;
+}
+fa.addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const f = facturaAnulando;
+  const error = (m) => { $('anular-error').textContent = m; $('anular-error').hidden = false; };
+  const motivo = fa.motivo.value.trim();
+  const notaCredito = numeroNotaCredito(fa.notaCredito.value, f.puntoVenta);
+  if (!motivo) return error('Escribí o elegí el motivo.');
+  if (!notaCredito) return error('Escribí el número de la Nota de Crédito (ej. 15, 3-15 o 00003-00000015).');
+  if (!fa.fecha.value) return error('Poné la fecha de anulación.');
+  const otra = estado.facturas.find((x) => x !== f && x.anulada?.notaCredito === notaCredito);
+  if (otra && !confirm(`La Nota de Crédito ${notaCredito} ya anula la ${fmtComprobante(otra)}. ¿Usarla igual?`)) return;
+  const nueva = { ...f, anulada: { motivo, notaCredito, fecha: fa.fecha.value, en: new Date().toISOString() } };
+  try {
+    await datos.guardarEn('facturas', nueva);
+    estado.facturas[estado.facturas.indexOf(f)] = nueva;
+    $('dlg-anular').close();
+    dibujarTodo();
+    aviso(`${fmtComprobante(f)} anulada con la NC ${notaCredito}.`);
+  } catch (err) { console.error(err); error('No se pudo guardar. Revisá la conexión.'); }
 });
 
 // Detalle de una factura (se puede corregir cliente, tipo y período)
@@ -449,10 +505,12 @@ function abrirFactura(f) {
       <div><span>Condición de venta</span>${esc(f.condicionVenta || '')}</div>
       <div><span>CAE</span>${esc(f.cae || '')}<small>vence ${esc(fmtFecha(f.vtoCae))}</small></div>
     </div>
+    ${f.anulada ? `<div class="fac-anulada"><strong>ANULADA</strong> con la Nota de Crédito ${esc(f.anulada.notaCredito)} el ${esc(fmtFecha(f.anulada.fecha))}.
+      <br>Motivo: ${esc(f.anulada.motivo)} <button type="button" class="enlace" id="btn-desanular">deshacer la anulación</button></div>` : ''}
     <div class="fac-editar">
       <label>Cliente <select data-f="cliente">${opcionesCliente(f, f.clienteId)}</select></label>
       <label>Tipo <select data-f="categoria">${opcionesCategoria(f.categoria)}</select></label>
-      <label data-periodo ${f.categoria === 'ABONO' ? '' : 'hidden'}>Período del abono <span class="cli-fila">${selectsPeriodo(f.periodo)}</span></label>
+      <label data-periodo ${f.categoria === 'ABONO' ? '' : 'hidden'}>Período del abono <span class="periodo-fila">${selectsPeriodo(f.periodo)}</span></label>
     </div>
     <table class="tabla-f items-f">
       <thead><tr><th class="num">Cant.</th><th>Descripción</th><th>Unidad</th><th class="num">Precio unit.</th><th class="num">Subtotal</th></tr></thead>
@@ -462,6 +520,19 @@ function abrirFactura(f) {
     <p class="nota">Archivo: ${esc(f.archivo || '')}</p>`;
   $('dlg-factura').showModal();
 }
+$('fac-cuerpo').addEventListener('click', async (e) => {
+  if (e.target.id !== 'btn-desanular') return;
+  const f = facturaAbierta;
+  if (!confirm(`¿Deshacer la anulación de la ${fmtComprobante(f)}? Vuelve a sumar en los totales.`)) return;
+  const { anulada, ...nueva } = f;
+  try {
+    await datos.guardarEn('facturas', nueva);
+    estado.facturas[estado.facturas.indexOf(f)] = nueva;
+    $('dlg-factura').close();
+    dibujarTodo();
+    aviso('Anulación deshecha.');
+  } catch (err) { console.error(err); aviso('No se pudo guardar. Revisá la conexión.'); }
+});
 $('fac-cuerpo').addEventListener('change', (e) => {
   if (e.target.dataset.f === 'categoria') $('fac-cuerpo').querySelector('[data-periodo]').hidden = e.target.value !== 'ABONO';
 });
@@ -497,7 +568,7 @@ $('btn-fac-borrar').addEventListener('click', async () => {
 function dibujarClientes() {
   const palabras = normalizar($('c-buscar').value).split(' ').filter(Boolean);
   const porCliente = {};
-  estado.facturas.forEach((f) => { if (f.clienteId) { const x = (porCliente[f.clienteId] ||= { n: 0, total: 0 }); x.n++; x.total += f.total || 0; } });
+  estado.facturas.forEach((f) => { if (f.clienteId && !f.anulada) { const x = (porCliente[f.clienteId] ||= { n: 0, total: 0 }); x.n++; x.total += f.total || 0; } });
   const lista = estado.clientes.filter((c) => {
     const t = normalizar([c.nombre, c.razonSocial, c.cuit, c.grupo].join(' '));
     return palabras.every((w) => t.includes(w));

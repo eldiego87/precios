@@ -87,6 +87,7 @@
         <select id="f-categoria"><option value="">Todos los tipos</option><option>ABONO</option><option>EXTRAS</option><option>VENTAS ESPECIALES</option></select>
         <select id="f-grupo"><option value="">Todos los grupos</option></select>
         <select id="f-cliente"><option value="">Todos los clientes</option></select>
+        <select id="f-estado"><option value="">Vigentes y anuladas</option><option value="vigentes">Solo vigentes</option><option value="anuladas">Solo anuladas</option></select>
         <label class="rango">Desde <input id="f-desde" type="date"></label>
         <label class="rango">Hasta <input id="f-hasta" type="date"></label>
         <button id="f-limpiar" class="enlace" type="button">limpiar</button>
@@ -94,7 +95,7 @@
       <p id="lista-resumen" class="resumen"></p>
       <div class="tabla-envoltura">
         <table class="tabla-f" id="tabla-facturas">
-          <thead><tr><th>Fecha</th><th>Comprobante</th><th>Cliente / clínica</th><th>Grupo</th><th>Tipo</th><th class="num">Total</th></tr></thead>
+          <thead><tr><th>Fecha</th><th>Comprobante</th><th>Cliente / clínica</th><th>Grupo</th><th>Tipo</th><th class="num">Total</th><th></th></tr></thead>
           <tbody></tbody>
         </table>
       </div>
@@ -121,6 +122,34 @@
         <button type="button" class="btn peligro" id="btn-fac-borrar">Borrar de la lista</button>
         <span class="espacio"></span>
         <button type="button" class="btn primario" id="btn-fac-guardar">Guardar cambios</button>
+      </div>
+    </form>
+  </dialog>
+
+  <!-- Anular una factura: motivo + Nota de Crédito que la anula -->
+  <dialog id="dlg-anular" class="dialogo">
+    <form id="form-anular" method="dialog">
+      <h2>Anular <span id="anular-titulo"></span></h2>
+      <p id="anular-datos" class="nota"></p>
+      <label>Motivo <input name="motivo" list="lista-motivos" autocomplete="off" placeholder="Elegí uno o escribilo"></label>
+      <datalist id="lista-motivos">
+        <option value="Error en los datos del cliente">
+        <option value="Error en los importes">
+        <option value="Error en los ítems / descripción">
+        <option value="Factura duplicada">
+        <option value="Facturada al cliente equivocado">
+        <option value="Servicio no realizado / venta cancelada">
+      </datalist>
+      <div class="grilla">
+        <label>Nº de la Nota de Crédito <input name="notaCredito" autocomplete="off" inputmode="numeric" placeholder="ej. 3-15 o 00003-00000015"></label>
+        <label>Fecha de anulación <input name="fecha" type="date"></label>
+      </div>
+      <p class="nota">Si escribís solo el número, se toma el mismo punto de venta de la factura.</p>
+      <p id="anular-error" class="error" hidden></p>
+      <div class="acciones">
+        <span class="espacio"></span>
+        <button type="button" class="btn" data-cerrar>Cancelar</button>
+        <button type="submit" class="btn primario peligro-fondo">Anular factura</button>
       </div>
     </form>
   </dialog>
