@@ -313,6 +313,8 @@ $('vacio').addEventListener('click', (e) => {
 //   producto "vivo":  { id: <id del producto>, cantidad }      → precio según dólar y lista actuales
 //   línea fija:       { id: 'f-…', fija: true, productoId|null, codigo, descripcion, unidad, precio, costo, cantidad }
 //                     → precio congelado (ítem provisorio o cotización guardada que se abrió)
+//   línea del cliente: línea fija con lineaCliente: true → razón social, otras unidades (98), precio 0.
+//                     Va primera; se pone/cambia al elegir cliente; solo va a ARCA (el PDF la saltea).
 // estado.cotCliente: { id, nombre, cuit, condicionIva } | null
 // estado.cotEditando: { id, numero, estado, fecha, dolar } | null  (cotización guardada abierta)
 const CLAVE_COTIZADOR = 'precios.cotizador.v2';
@@ -470,7 +472,8 @@ function dibujarCotizador() {
 
   const filas = estado.cotizador.map((l) => {
     const c = calcularLinea(l);
-    const extra = [c.codigo, nombreUnidad(c.unidad), l.fija && !l.productoId ? 'ítem provisorio' : (l.fija ? 'precio guardado' : '')].filter(Boolean).join(' · ');
+    const extra = l.lineaCliente ? 'razón social del cliente · otras unidades · solo en ARCA, no en el PDF'
+      : [c.codigo, nombreUnidad(c.unidad), l.fija && !l.productoId ? 'ítem provisorio' : (l.fija ? 'precio guardado' : '')].filter(Boolean).join(' · ');
     return `<tr data-id="${esc(l.id)}">
       <td><div class="celda-cant"><span class="arrastre" data-arrastre title="Arrastrá para subir o bajar" aria-label="Mover">⠿</span><input class="cantidad" data-cantidad value="${esc(paraCampo(l.cantidad))}" inputmode="decimal" aria-label="Cantidad"></div></td>
       <td class="item-cot">${esc(c.descripcion)}<small>${esc(extra)}</small></td>
@@ -608,8 +611,8 @@ async function guardarCotizacion() {
     facturadaEn: ed?.facturadaEn || null,
     cliente: estado.cotCliente ? { ...estado.cotCliente } : null,
     dolar: ed?.dolar || { valor: estado.cotizacion, fuente: estado.cotizacionFuente, fecha: estado.cotizacionFecha },
-    items: lineas.map(({ productoId, codigo, descripcion, unidad, precio, costo, cantidad }) =>
-      ({ productoId: productoId || null, codigo: codigo || '', descripcion, unidad, precio, costo: costo ?? null, cantidad })),
+    items: lineas.map(({ productoId, codigo, descripcion, unidad, precio, costo, cantidad, lineaCliente }) =>
+      ({ productoId: productoId || null, codigo: codigo || '', descripcion, unidad, precio, costo: costo ?? null, cantidad, ...(lineaCliente ? { lineaCliente: true } : {}) })),
     totales: t,
     modificada: ed ? ahora : null,
   };
@@ -872,10 +875,25 @@ function abrirFormCliente(c) {
   $('cli-formulario').hidden = false;
   fc.nombre.focus();
 }
+/** Primera línea de la factura: razón social del cliente, otras unidades, precio 0 (pedido de Diego 10/12/2026).
+ *  Reemplaza la del cliente anterior; si el cliente no tiene razón social, no va. */
+function ponerLineaCliente(c) {
+  const i = estado.cotizador.findIndex((l) => l.lineaCliente);
+  const razon = (c.razonSocial || '').trim();
+  const linea = razon && {
+    id: nuevoIdLinea(), fija: true, lineaCliente: true, productoId: null, codigo: '',
+    descripcion: razon, unidad: 98, precio: 0, costo: null, cantidad: 1,
+  };
+  if (i >= 0) {
+    if (linea) estado.cotizador[i] = { ...linea, id: estado.cotizador[i].id };
+    else estado.cotizador.splice(i, 1);
+  } else if (linea) estado.cotizador.unshift(linea);
+}
 function usarCliente(c) {
   const ed = estado.cotEditando;
   const cambia = !estado.cotCliente || estado.cotCliente.id !== c.id;
   estado.cotCliente = { id: c.id, nombre: c.nombre, cuit: c.cuit || '', condicionIva: c.condicionIva || '', domicilio: c.domicilio || 1, razonSocial: c.razonSocial || '' };
+  ponerLineaCliente(c);
   if (ed && cambia && !estado.corregirCliente) {
     // Mismos ítems, precios y fecha para otro cliente: queda como cotización nueva; la guardada no se toca.
     estado.cotEditando = null;

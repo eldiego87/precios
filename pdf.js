@@ -109,7 +109,9 @@ export async function descargarPdfCotizacion(c) {
 
   let y = encabezadoTabla(68);
   let total = 0;
-  (c.items || []).forEach((it, i) => {
+  // La línea con la razón social (precio 0) es solo para ARCA: en el PDF ya está arriba, en el cliente.
+  const items = (c.items || []).filter((it) => !it.lineaCliente);
+  items.forEach((it, i) => {
     doc.setFont('helvetica', 'normal'); doc.setFontSize(10);
     const lineas = doc.splitTextToSize(String(it.descripcion || ''), ANCHO_DESC);
     const alto = Math.max(8, lineas.length * 4.6 + 3.6);
@@ -139,7 +141,7 @@ export async function descargarPdfCotizacion(c) {
   doc.text(pesos(total), W - M - 4, y + 8.8, { align: 'right' });
   color(GRIS); doc.setFont('helvetica', 'normal'); doc.setFontSize(8.5);
   doc.text('Precios finales en pesos argentinos.', M, y + 5);
-  doc.text(`${(c.items || []).length} ${(c.items || []).length === 1 ? 'ítem' : 'ítems'}`, M, y + 10);
+  doc.text(`${items.length} ${items.length === 1 ? 'ítem' : 'ítems'}`, M, y + 10);
   y += 13;
 
   // ---- Leyenda IMPORTANTE

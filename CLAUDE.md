@@ -77,6 +77,10 @@ Auth Google, dominios `localhost` + `eldiego87.github.io`. Nunca pasar a Blaze s
   "Crear cliente" con el código ya puesto. A la vista solo código y CUIT. Carga masiva de clientes: más adelante.
 - Productos con precio 0 = "sin cargo": se muestran "$ 0,00 · sin cargo" y se pueden agregar (ítems que van en
   la factura pero no se cobran; pedido de Diego 12/11/2026).
+- **Línea del cliente** (pedido de Diego 10/12/2026): al elegir un cliente con `razonSocial`, se agrega como PRIMER ítem
+  una línea fija `lineaCliente: true` (razón social, `otras unidades` 98, precio 0, cant. 1). Cambiar el cliente la
+  reemplaza (no duplica); cliente sin razón social = sin línea. Se guarda en `items` y va a ARCA; **el PDF la saltea**
+  (ya muestra la razón social en el recuadro del cliente). Se puede quitar a mano como cualquier ítem.
 - "+ Agregar ítem" = ítem provisorio (descripción, unidad, cantidad, precio unitario final $), solo para esa cotización.
 - Unidades: solo `unidades` (7), `otras unidades` (98), `kilogramos` (1), `litros` (5). Diego elige a mano por producto.
 - **Guardar cotización** = "pantallazo": colección `cotizaciones` con `numero` (máx+1), `fecha`, `estado`
@@ -143,7 +147,7 @@ Importador: descarta filas "caca*", unifica proveedores por mayúsculas/espacios
 
 ## Pruebas
 `python3 -I _prueba/servidor.py &` y `firefox --headless --window-size=1600,900 --screenshot ~/carpeta/x.png
-"http://127.0.0.1:8765/_prueba/index.html?paso=lista|importar|buscar|buscar2|ficha|ficha-editar|cotizar|cotizar-cat|dolar|dolar-manual|dolar-falla|movil-cot-lista|movil-cot-abierta|arca|cliente|flujo|flujo-guardado|cots|cots-mov|serie|serie-lista|serie-reuso|cliente-no|cliente-form|pdf|pdf-largo|ars-final|ars-guardado|abonos|abonos-cot|abonos-ficha|ordenar|cero|vacio"`
+"http://127.0.0.1:8765/_prueba/index.html?paso=lista|importar|buscar|buscar2|ficha|ficha-editar|cotizar|cotizar-cat|dolar|dolar-manual|dolar-falla|movil-cot-lista|movil-cot-abierta|arca|cliente|flujo|flujo-guardado|cots|cots-mov|serie|serie-lista|serie-reuso|cliente-no|cliente-form|razon|razon-cambio|razon-sin|pdf|pdf-largo|ars-final|ars-guardado|abonos|abonos-cot|abonos-ficha|ordenar|cero|vacio"`
 (Firefox es snap: guardar capturas en el home, no en /tmp). `_prueba/index.html` se genera desde `index.html`
 (import map + base href): regenerarlo si cambia el HTML. Para frenar el servidor: `kill` por PID
 (no `pkill -f` con la ruta: mata al propio shell).
