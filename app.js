@@ -868,6 +868,7 @@ function abrirFormCliente(c) {
   fc.condicionIva.value = c?.condicionIva || 'Consumidor Final';
   fc.domicilio.value = String(c?.domicilio || 1);
   fc.razonSocial.value = c?.razonSocial || '';
+  fc.razonEnFactura.checked = !!c?.razonEnFactura;
   $('btn-cli-borrar').hidden = !c;
   $('cli-error').hidden = true;
   $('cli-elegir').hidden = true;
@@ -876,10 +877,11 @@ function abrirFormCliente(c) {
   fc.nombre.focus();
 }
 /** Primera línea de la factura: razón social del cliente, otras unidades, precio 0 (pedido de Diego 10/12/2026).
- *  Reemplaza la del cliente anterior; si el cliente no tiene razón social, no va. */
+ *  Solo si el cliente tiene tildado "En la factura" (razones sociales con varias clínicas) y razón social cargada.
+ *  Reemplaza la del cliente anterior; si el nuevo no la lleva, se quita. */
 function ponerLineaCliente(c) {
   const i = estado.cotizador.findIndex((l) => l.lineaCliente);
-  const razon = (c.razonSocial || '').trim();
+  const razon = c.razonEnFactura ? (c.razonSocial || '').trim() : '';
   const linea = razon && {
     id: nuevoIdLinea(), fija: true, lineaCliente: true, productoId: null, codigo: '',
     descripcion: razon, unidad: 98, precio: 0, costo: null, cantidad: 1,
@@ -892,7 +894,7 @@ function ponerLineaCliente(c) {
 function usarCliente(c) {
   const ed = estado.cotEditando;
   const cambia = !estado.cotCliente || estado.cotCliente.id !== c.id;
-  estado.cotCliente = { id: c.id, nombre: c.nombre, cuit: c.cuit || '', condicionIva: c.condicionIva || '', domicilio: c.domicilio || 1, razonSocial: c.razonSocial || '' };
+  estado.cotCliente = { id: c.id, nombre: c.nombre, cuit: c.cuit || '', condicionIva: c.condicionIva || '', domicilio: c.domicilio || 1, razonSocial: c.razonSocial || '', razonEnFactura: !!c.razonEnFactura };
   ponerLineaCliente(c);
   if (ed && cambia && !estado.corregirCliente) {
     // Mismos ítems, precios y fecha para otro cliente: queda como cotización nueva; la guardada no se toca.
@@ -934,7 +936,7 @@ fc.addEventListener('submit', async (e) => {
   const repetido = estado.clientes.find((x) => x.id !== clienteEditando?.id && normalizar(x.nombre) === normalizar(nombre));
   if (repetido) return error(`Ya existe un cliente con el código «${repetido.nombre}».`);
   if (cuit && cuit.length !== 11 && (cuit.length < 7 || cuit.length > 8)) return error('El CUIT tiene 11 números (o el DNI 7 u 8).');
-  const cliente = { id: clienteEditando?.id, nombre, cuit, condicionIva: fc.condicionIva.value, domicilio: Number(fc.domicilio.value) || 1, razonSocial: fc.razonSocial.value.trim() };
+  const cliente = { id: clienteEditando?.id, nombre, cuit, condicionIva: fc.condicionIva.value, domicilio: Number(fc.domicilio.value) || 1, razonSocial: fc.razonSocial.value.trim(), razonEnFactura: fc.razonEnFactura.checked };
   try {
     const id = await datos.guardarEn('clientes', cliente);
     const guardado = { ...cliente, id };
