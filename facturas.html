@@ -1,0 +1,164 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Facturas</title>
+  <meta name="robots" content="noindex">
+  <link rel="stylesheet" href="estilos.css">
+  <link rel="stylesheet" href="facturas.css">
+</head>
+<body>
+  <main id="pantalla-mensaje" class="pantalla-mensaje">
+    <div class="tarjeta-mensaje">
+      <h1>Facturas</h1>
+      <p id="mensaje-texto">Cargando…</p>
+      <button id="btn-entrar" class="btn primario" hidden>Iniciar sesión con Google</button>
+    </div>
+  </main>
+
+  <div id="app" class="app-f" hidden>
+    <header class="barra">
+      <h1 class="titulo">Facturas</h1>
+      <nav class="pestanas" role="tablist">
+        <button class="pestana activa" data-pestana="cargar" role="tab">Cargar</button>
+        <button class="pestana" data-pestana="lista" role="tab">Facturas <span id="cuenta-facturas" class="cuenta"></span></button>
+        <button class="pestana" data-pestana="clientes" role="tab">Clientes <span id="cuenta-clientes" class="cuenta"></span></button>
+      </nav>
+      <span class="espacio"></span>
+      <a class="btn" href="./">← Lista de precios</a>
+      <details class="menu">
+        <summary class="btn icono" aria-label="Menú">⋯</summary>
+        <div class="menu-lista">
+          <span id="usuario-email" class="menu-info"></span>
+          <button id="btn-salir">Cerrar sesión</button>
+        </div>
+      </details>
+    </header>
+
+    <!-- ============ CARGAR ============ -->
+    <section id="pes-cargar" class="pagina">
+      <div class="paso">
+        <h2><span class="nro">1</span> ¿Qué son estas facturas?</h2>
+        <div class="tipos" id="tipos">
+          <label class="tipo"><input type="radio" name="categoria" value="ABONO"> ABONO</label>
+          <label class="tipo"><input type="radio" name="categoria" value="EXTRAS"> EXTRAS</label>
+          <label class="tipo"><input type="radio" name="categoria" value="VENTAS ESPECIALES"> VENTAS ESPECIALES</label>
+        </div>
+        <div id="periodo-abono" class="periodo" hidden>
+          <span>Abono de</span>
+          <select id="sel-mes" aria-label="Mes"></select>
+          <select id="sel-anio" aria-label="Año"></select>
+        </div>
+      </div>
+
+      <div class="paso">
+        <h2><span class="nro">2</span> Elegí los PDF de las facturas (los que descarga ARCA)</h2>
+        <label id="zona" class="zona">
+          <input id="archivos" type="file" accept="application/pdf,.pdf" multiple hidden>
+          <strong>Arrastrá los PDF acá</strong> o tocá para elegirlos
+          <small>Podés elegir varios a la vez.</small>
+        </label>
+      </div>
+
+      <div class="paso" id="paso-revisar" hidden>
+        <div class="paso-titulo">
+          <h2><span class="nro">3</span> Revisá y guardá</h2>
+          <span id="revisar-resumen" class="nota"></span>
+          <button id="btn-usar-meses" class="enlace" type="button" hidden></button>
+          <span class="espacio"></span>
+          <button id="btn-descartar" class="btn">Descartar</button>
+          <button id="btn-guardar" class="btn primario">Guardar</button>
+        </div>
+        <p id="cargar-error" class="error" hidden></p>
+        <div class="tabla-envoltura">
+          <table class="tabla-f" id="tabla-revisar">
+            <thead><tr><th>Comprobante</th><th>Fecha</th><th>Cliente / clínica</th><th>Tipo</th><th class="num">Total</th><th>Estado</th><th></th></tr></thead>
+            <tbody></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- ============ LISTA ============ -->
+    <section id="pes-lista" class="pagina" hidden>
+      <div class="filtros-f">
+        <input id="f-buscar" type="search" placeholder="Buscar: cliente, razón social, CUIT, Nº, texto de los ítems…" autocomplete="off" spellcheck="false">
+        <select id="f-categoria"><option value="">Todos los tipos</option><option>ABONO</option><option>EXTRAS</option><option>VENTAS ESPECIALES</option></select>
+        <select id="f-grupo"><option value="">Todos los grupos</option></select>
+        <select id="f-cliente"><option value="">Todos los clientes</option></select>
+        <label class="rango">Desde <input id="f-desde" type="date"></label>
+        <label class="rango">Hasta <input id="f-hasta" type="date"></label>
+        <button id="f-limpiar" class="enlace" type="button">limpiar</button>
+      </div>
+      <p id="lista-resumen" class="resumen"></p>
+      <div class="tabla-envoltura">
+        <table class="tabla-f" id="tabla-facturas">
+          <thead><tr><th>Fecha</th><th>Comprobante</th><th>Cliente / clínica</th><th>Grupo</th><th>Tipo</th><th class="num">Total</th></tr></thead>
+          <tbody></tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- ============ CLIENTES ============ -->
+    <section id="pes-clientes" class="pagina" hidden>
+      <div class="filtros-f">
+        <input id="c-buscar" type="search" placeholder="Buscar cliente por código, razón social, CUIT o grupo…" autocomplete="off" spellcheck="false">
+        <span class="espacio"></span>
+        <button id="btn-cliente-nuevo" class="btn">+ Nuevo cliente</button>
+      </div>
+      <p class="nota">Son los mismos clientes de la lista de precios. El <strong>grupo</strong> junta las clínicas que pertenecen al mismo grupo de empresas.</p>
+      <div id="clientes-grupos"></div>
+    </section>
+  </div>
+
+  <!-- Detalle de una factura -->
+  <dialog id="dlg-factura" class="dialogo grande-f">
+    <form method="dialog" id="form-factura">
+      <div class="dlg-encabezado"><h2 id="fac-titulo"></h2><button type="button" class="btn" data-cerrar>Cerrar</button></div>
+      <div id="fac-cuerpo"></div>
+      <div class="acciones">
+        <button type="button" class="btn peligro" id="btn-fac-borrar">Borrar de la lista</button>
+        <span class="espacio"></span>
+        <button type="button" class="btn primario" id="btn-fac-guardar">Guardar cambios</button>
+      </div>
+    </form>
+  </dialog>
+
+  <!-- Cliente (mismos campos que en la lista de precios) -->
+  <dialog id="dlg-cliente" class="dialogo">
+    <form id="form-cliente" method="dialog">
+      <h2 id="cli-titulo">Cliente</h2>
+      <div class="grilla">
+        <label class="ancho">Código de cliente (el que escribís en la cotización) <input name="nombre" autocomplete="off" spellcheck="false"></label>
+        <div class="ancho fila-razon">
+          <label>Razón social / clínica (para el PDF y para reconocer las facturas) <input name="razonSocial" autocomplete="off"></label>
+          <label class="opcion" title="Para razones sociales con varias clínicas: la razón social va como primer ítem de la factura (otras unidades, $ 0)"><input type="checkbox" name="razonEnFactura"> En la factura</label>
+        </div>
+        <label>CUIT / DNI <input name="cuit" inputmode="numeric" autocomplete="off" placeholder="20-12345678-9"></label>
+        <label>Condición frente al IVA <select name="condicionIva" id="sel-condicion"></select></label>
+        <label class="ancho">Grupo de empresas <input name="grupo" list="lista-grupos" autocomplete="off" placeholder="ej. NEFROLOGÍA ARGENTINA"><datalist id="lista-grupos"></datalist></label>
+        <label class="ancho">Domicilio comercial en ARCA (por si el CUIT tiene varios)
+          <select name="domicilio">
+            <option value="1">1º — el primero de la lista de ARCA (lo normal)</option>
+            <option value="2">2º de la lista</option>
+            <option value="3">3º de la lista</option>
+            <option value="4">4º de la lista</option>
+            <option value="5">5º de la lista</option>
+          </select>
+        </label>
+      </div>
+      <p id="cli-error" class="error" hidden></p>
+      <div class="acciones">
+        <button type="button" id="btn-cli-borrar" class="btn peligro" hidden>Borrar cliente</button>
+        <span class="espacio"></span>
+        <button type="button" class="btn" data-cerrar>Cancelar</button>
+        <button type="submit" class="btn primario">Guardar</button>
+      </div>
+    </form>
+  </dialog>
+
+  <div id="aviso" class="aviso" role="status" hidden></div>
+  <script type="module" src="facturas.js"></script>
+</body>
+</html>

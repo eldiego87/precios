@@ -52,6 +52,7 @@ button, input { font: inherit; color: inherit; }
   white-space: nowrap;
 }
 .btn:hover { border-color: var(--acento); }
+a.btn { text-decoration: none; color: inherit; display: inline-block; }
 .btn.primario { background: var(--acento); color: var(--acento-texto); border-color: var(--acento); font-weight: 600; }
 .btn.peligro { color: var(--peligro); }
 .btn.chico { padding: 4px 10px; font-size: 13px; }
@@ -259,7 +260,7 @@ button, input { font: inherit; color: inherit; }
     padding-top: max(8px, env(safe-area-inset-top));
   }
   .titulo { width: auto; flex: 1; font-size: 17px; }
-  #btn-nuevo { display: none; }
+  #btn-nuevo, #lnk-facturas { display: none; }
   #busqueda { order: 10; flex-basis: 100%; font-size: 16px; padding: 10px 12px; }
 
   .categorias { display: none; }

@@ -5,6 +5,7 @@ import {
   leerNumero, paraCampo, pesos, dolares, numero, IVA,
 } from './calculo.js';
 import { UNIDADES, nombreUnidad, textoParaArca, codigoMarcador } from './arca.js';
+import { CONDICIONES_IVA, fmtCuit, limpiarGrupo, opcionesGrupo } from './clientes.js';
 
 // Número de estimación comercial: AAMMDDHHMM del primer guardado (igual que en pdf.js).
 const dosC = (n) => String(n).padStart(2, '0');
@@ -95,6 +96,7 @@ $('btn-entrar').addEventListener('click', async () => {
   }
 });
 $('btn-salir').addEventListener('click', () => datos.salir());
+$('btn-facturas-menu').addEventListener('click', () => { location.href = 'facturas.html'; });
 
 const prepararProducto = (p) => ({ ...p, _buscable: textoBuscable(p) });
 const porId = (id) => estado.productos.find((p) => p.id === id);
@@ -321,7 +323,6 @@ const CLAVE_COTIZADOR = 'precios.cotizador.v2';
 const centavos = (n) => Math.round(n * 100) / 100;
 const nuevoIdLinea = () => 'f-' + Math.random().toString(36).slice(2, 10);
 const fmtNumero = (n) => 'Nº ' + String(n || 0).padStart(4, '0');
-const fmtCuit = (c) => { const d = String(c || '').replace(/\D/g, ''); return d.length === 11 ? `${d.slice(0, 2)}-${d.slice(2, 10)}-${d.slice(10)}` : d; };
 const dosD = (n) => String(n).padStart(2, '0');
 const aYMD = (d) => `${d.getFullYear()}-${dosD(d.getMonth() + 1)}-${dosD(d.getDate())}`;
 const hoyYMD = () => aYMD(new Date());
@@ -828,7 +829,6 @@ fl.addEventListener('submit', (e) => {
 });
 
 // ---- Clientes
-const CONDICIONES_IVA = ['Consumidor Final', 'IVA Responsable Inscripto', 'Responsable Monotributo', 'IVA Sujeto Exento', 'Monotributista Social', 'IVA no alcanzado'];
 const fc = $('form-cliente');
 $('sel-condicion').innerHTML = CONDICIONES_IVA.map((c) => `<option>${esc(c)}</option>`).join('');
 let clienteEditando = null;
@@ -869,6 +869,8 @@ function abrirFormCliente(c) {
   fc.domicilio.value = String(c?.domicilio || 1);
   fc.razonSocial.value = c?.razonSocial || '';
   fc.razonEnFactura.checked = !!c?.razonEnFactura;
+  fc.grupo.value = c?.grupo || '';
+  $('lista-grupos').innerHTML = opcionesGrupo(estado.clientes);
   $('btn-cli-borrar').hidden = !c;
   $('cli-error').hidden = true;
   $('cli-elegir').hidden = true;
@@ -936,7 +938,7 @@ fc.addEventListener('submit', async (e) => {
   const repetido = estado.clientes.find((x) => x.id !== clienteEditando?.id && normalizar(x.nombre) === normalizar(nombre));
   if (repetido) return error(`Ya existe un cliente con el código «${repetido.nombre}».`);
   if (cuit && cuit.length !== 11 && (cuit.length < 7 || cuit.length > 8)) return error('El CUIT tiene 11 números (o el DNI 7 u 8).');
-  const cliente = { id: clienteEditando?.id, nombre, cuit, condicionIva: fc.condicionIva.value, domicilio: Number(fc.domicilio.value) || 1, razonSocial: fc.razonSocial.value.trim(), razonEnFactura: fc.razonEnFactura.checked };
+  const cliente = { id: clienteEditando?.id, nombre, cuit, condicionIva: fc.condicionIva.value, domicilio: Number(fc.domicilio.value) || 1, razonSocial: fc.razonSocial.value.trim(), razonEnFactura: fc.razonEnFactura.checked, grupo: limpiarGrupo(fc.grupo.value) };
   try {
     const id = await datos.guardarEn('clientes', cliente);
     const guardado = { ...cliente, id };

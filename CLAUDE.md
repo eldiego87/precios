@@ -24,6 +24,9 @@ Descartado: embeber ARCA en un iframe (la política de mismo origen impide compl
 | `arca.js` | "Copiar para ARCA" (texto `ARCA-ITEMS1{json}`) + código del marcador (bookmarklet) "Pegar en ARCA". |
 | `pdf.js` + `logo.png` | PDF de cotización guardada (jsPDF 2.5.1 de cdnjs, carga diferida). Logo recortado del fondo de form3. |
 | `excel.js` | Importa la planilla de Diego / exporta copia. SheetJS 0.18.5 de cdnjs, carga diferida. |
+| `facturas.html`, `facturas.js`, `facturas.css` | Página aparte "Facturas": carga de PDF de ARCA, lista con filtros, clientes por grupo. |
+| `leer-factura.js` | Lee el PDF de un comprobante de ARCA (pdf.js 5.4.394 de cdnjs, carga diferida). `interpretar()` es pura. |
+| `clientes.js` | Compartido precios/facturas: `CONDICIONES_IVA`, `fmtCuit`, grupos (`limpiarGrupo`, `gruposDe`, `opcionesGrupo`). |
 | `firestore.rules` | Diego las pega a mano en la consola. Lista de emails permitidos dentro. |
 | `firebase-config.js` | Config pública; `null` = muestra "falta configurar". |
 | `_prueba/` | **No se sube** (.gitignore). Stubs de Firebase en memoria + `control.js` que importa `PRECIOS.xlsx` y conduce la app por `?paso=`; `servidor.py` (puerto 8765, `/demora` retrasa el load para las capturas). |
@@ -100,6 +103,32 @@ Auth Google, dominios `localhost` + `eldiego87.github.io`. Nunca pasar a Blaze s
   (la guardada no se toca). Casilla "Corregir el cliente de la Nº…" en el diálogo para editar la existente.
   Pensado para facturar el mismo mantenimiento a varias clínicas: cambiar cliente → Guardar → repetir.
 
+## Facturas (`facturas.html`, empezado 10/12/2026)
+Pedido de Diego: cargar las facturas de venta emitidas para después filtrar y buscar. Página aparte dentro de
+precios (botón "Facturas" en la barra; en celular, en el menú ⋯), mismo Firebase, mismos clientes. **Solo Diego** por
+ahora (la chica que factura podría sumarse después: habría que darle acceso a `clientes`+`facturas` y NO a productos).
+- **Fuente: el PDF que descarga ARCA** (no el TXT del Libro IVA Digital: VENTAS.txt solo trae encabezado, razón social
+  cortada a 30 caracteres; ALICUOTAS.txt en Factura C es todo 0). PDF: 3 copias (ORIGINAL/DUPLICADO/TRIPLICADO), se lee
+  el ORIGINAL ("Pág. 1/N"). Ítems por columnas según la posición de los títulos; la cantidad es el ancla de cada ítem.
+  Control: suma de ítems = total (si no, aviso). Probado con 15 facturas reales (Nº 218–232): todas bien.
+- Carga: 1) tipo **ABONO | EXTRAS | VENTAS ESPECIALES** (+ mes y año si es abono; por defecto el mes pasado);
+  2) elegir/arrastrar PDF; 3) revisar (por fila: cliente, tipo, período) y Guardar. Cambiar el tipo/mes de arriba
+  lo aplica a toda la carga. Si el texto dice otro mes ("Correspondiente a Agosto 2026") avisa y ofrece usarlo
+  (uno o todos). Cargar de nuevo la misma factura la reemplaza (id `TTT-PPPPP-NNNNNNNN`).
+- **Cliente de cada factura**: mismo CUIT + primer ítem a $ 0 (la "línea de la clínica") = `razonSocial` del cliente
+  (comparación sin tildes/símbolos). Si la factura nombra una clínica que no coincide, NO se adivina (queda sin cliente,
+  "+ crear" lo arma con CUIT, clínica, condición y grupo del mismo CUIT). Sin línea: el único cliente del CUIT que no la usa.
+- Colección `facturas`: datos del PDF (tipo, tipoNombre, letra, puntoVenta, numero, fecha, emisorCuit, receptor
+  {tipoDoc, doc, razonSocial, condicionIva, domicilio}, condicionVenta, items [{codigo, descripcion, cantidad, unidad,
+  precio, bonifPct, bonif, subtotal}], total, cae, vtoCae) + `clienteId`, `clinica`, `categoria`, `periodo` (AAAA-MM,
+  solo ABONO), `periodoTexto`, `archivo`, `cargada`. El PDF no se guarda (Storage exige Blaze).
+- Cliente: campo nuevo **`grupo`** (grupo de empresas, MAYÚSCULAS; en la ficha de precios y en Facturas → Clientes).
+  El grupo de una factura se toma del cliente en el momento (cambiar el grupo reagrupa todo).
+- Lista: buscar (cliente, razón social, CUIT, Nº, texto de ítems, período), tipo, grupo, cliente, fechas; total filtrado.
+  Detalle: datos + ítems; se corrigen cliente, tipo y período; "Borrar de la lista".
+- Pendiente / ideas: más filtros y búsquedas (pedido para después), marcar cotización "Facturada" al cargar, acceso
+  para la chica, TXT para avisar facturas sin PDF.
+
 ## PDF "ESTIMACIÓN COMERCIAL" (pedido de Diego: NO es cotización formal)
 - Botón 📄 PDF en la lista de cotizaciones y en la cotización guardada abierta (usa lo GUARDADO; avisa si hay cambios).
 - Estilo de la orden de servicio (form3): azul (0,74,146), fondo (245,248,251), recuadros redondeados, logo.
@@ -152,3 +181,6 @@ Importador: descarta filas "caca*", unifica proveedores por mayúsculas/espacios
 (Firefox es snap: guardar capturas en el home, no en /tmp). `_prueba/index.html` se genera desde `index.html`
 (import map + base href): regenerarlo si cambia el HTML. Para frenar el servidor: `kill` por PID
 (no `pkill -f` con la ruta: mata al propio shell).
+Facturas: `_prueba/facturas.html?paso=tipo|cargar|cargar-pocos|crear|creado|meses|revisado|guardado|lista|lista-buscar|lista-imde|lista-extras|detalle|clientes|cliente-editar|vacio&pdf=1`
+(`&pdf=1` alarga la demora de la captura a 18 s). Usa los PDF reales copiados en `_prueba/facturas/` (+ `lista.json`)
+y clientes de ejemplo sembrados en el stub. `_prueba/leer.html` lee todos y manda el resultado a `_prueba/salida.json`.

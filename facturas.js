@@ -1,0 +1,607 @@
+// Facturas de venta: carga de los PDF que descarga ARCA, lista con filtros y clientes con GRUPO.
+// Usa el mismo Firebase y los mismos clientes que la lista de precios.
+//   usuarios/{uid}/facturas/{TTT-PPPPP-NNNNNNNN}  (tipo-punto de venta-número: cargar dos veces la misma la reemplaza)
+import * as datos from './datos.js';
+import { normalizar, pesos } from './calculo.js';
+import { CONDICIONES_IVA, fmtCuit, limpiarGrupo, gruposDe, opcionesGrupo } from './clientes.js';
+
+const $ = (id) => document.getElementById(id);
+const esc = (t) => String(t ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const soloDigitos = (t) => String(t || '').replace(/\D/g, '');
+/** Para comparar nombres de clínicas: sin tildes, mayúsculas, puntos, guiones ni espacios. */
+const compacto = (t) => normalizar(t).replace(/[^a-z0-9ñ]/g, '');
+
+export const CATEGORIAS = ['ABONO', 'EXTRAS', 'VENTAS ESPECIALES'];
+const MESES = ['Enero', 'Febrero', 'Marzo', 'Abril', 'Mayo', 'Junio', 'Julio', 'Agosto', 'Septiembre', 'Octubre', 'Noviembre', 'Diciembre'];
+const dos = (n) => String(n).padStart(2, '0');
+const fmtFecha = (iso) => (iso ? iso.split('-').reverse().join('/') : '');
+/** '2026-07' → 'Julio 2026' */
+const fmtPeriodo = (p) => { if (!p) return ''; const [a, m] = p.split('-'); return `${MESES[Number(m) - 1]} ${a}`; };
+const idFactura = (f) => `${String(f.tipo).padStart(3, '0')}-${String(f.puntoVenta).padStart(5, '0')}-${String(f.numero).padStart(8, '0')}`;
+const letraDe = (f) => (/ ([ABCM])$/.exec(f.tipoNombre || '') || [])[1] || '';
+const fmtComprobante = (f) => `${f.tipoNombre || 'Comprobante'} ${String(f.puntoVenta).padStart(5, '0')}-${String(f.numero).padStart(8, '0')}`;
+
+const estado = {
+  clientes: [],
+  facturas: [], // guardadas
+  lote: [], // filas de la carga en curso
+};
+
+// ---------------------------------------------------------------- inicio
+function mostrarMensaje(texto, conBoton = false) {
+  $('app').hidden = true;
+  $('pantalla-mensaje').hidden = false;
+  $('mensaje-texto').textContent = texto;
+  $('btn-entrar').hidden = !conBoton;
+}
+
+if (!datos.configurado()) {
+  mostrarMensaje('Falta conectar la base de datos (Firebase). Completá firebase-config.js.');
+} else {
+  datos.iniciar(async (usuario) => {
+    if (!usuario) { mostrarMensaje('Iniciá sesión para ver tus facturas.', true); return; }
+    mostrarMensaje('Cargando…');
+    try {
+      const [clientes, facturas] = await Promise.all([datos.cargarColeccion('clientes'), datos.cargarColeccion('facturas')]);
+      estado.clientes = clientes;
+      estado.facturas = facturas;
+      $('usuario-email').textContent = usuario.email;
+      $('pantalla-mensaje').hidden = true;
+      $('app').hidden = false;
+      dibujarTodo();
+    } catch (e) {
+      console.error(e);
+      const sinPermiso = e?.code === 'permission-denied';
+      mostrarMensaje(sinPermiso
+        ? `La cuenta ${usuario.email} no tiene acceso (o faltan publicar las reglas nuevas de Firebase).`
+        : 'No se pudo cargar. Revisá la conexión y recargá la página.', true);
+      $('btn-entrar').textContent = sinPermiso ? 'Entrar con otra cuenta' : 'Reintentar';
+    }
+  });
+}
+$('btn-entrar').addEventListener('click', async () => {
+  try {
+    if ($('btn-entrar').textContent.startsWith('Entrar con otra')) await datos.salir();
+    await datos.entrar();
+  } catch (e) {
+    if (e?.code !== 'auth/popup-closed-by-user') aviso('No se pudo iniciar sesión: ' + (e?.message || e));
+  }
+});
+$('btn-salir').addEventListener('click', () => datos.salir());
+
+function dibujarTodo() {
+  dibujarLote();
+  dibujarFiltros();
+  dibujarFacturas();
+  dibujarClientes();
+}
+
+// ---------------------------------------------------------------- pestañas
+document.querySelector('.pestanas').addEventListener('click', (e) => {
+  const b = e.target.closest('[data-pestana]');
+  if (!b) return;
+  document.querySelectorAll('.pestana').forEach((x) => x.classList.toggle('activa', x === b));
+  document.querySelectorAll('.pagina').forEach((p) => { p.hidden = p.id !== 'pes-' + b.dataset.pestana; });
+});
+document.addEventListener('click', (e) => {
+  if (e.target.closest('[data-cerrar]')) e.target.closest('dialog').close();
+  const menu = document.querySelector('.menu');
+  if (menu.open && !menu.contains(e.target)) menu.open = false;
+});
+
+// ---------------------------------------------------------------- clientes: reconocer el de cada factura
+/** Texto de la "línea del cliente": el primer ítem, si va sin cargo (lo pone precios para las razones sociales con varias clínicas). */
+const clinicaDe = (f) => { const p = f.items?.[0]; return p && !p.precio && !p.subtotal ? p.descripcion : null; };
+
+/**
+ * Cliente de una factura: entre los del mismo CUIT, el que tiene como razón social el texto de la línea de la
+ * clínica; si el CUIT tiene un solo cliente, ese. Si no se puede decidir, null (se elige a mano).
+ */
+function detectarCliente(f) {
+  const doc = soloDigitos(f.receptor?.doc);
+  const mismos = doc ? estado.clientes.filter((c) => soloDigitos(c.cuit) === doc) : [];
+  const clinica = clinicaDe(f);
+  if (clinica) {
+    const k = compacto(clinica);
+    const c = mismos.find((x) => compacto(x.razonSocial) === k) || mismos.find((x) => compacto(x.nombre) === k);
+    if (c) return c;
+  }
+  // Si la factura nombra una clínica que no es la de ningún cliente, no se adivina: puede ser una clínica nueva
+  // del mismo CUIT (se elige o se crea a mano). Solo se acepta un cliente que no usa la línea de clínica.
+  const candidatos = clinica ? mismos.filter((x) => !x.razonEnFactura) : mismos;
+  if (candidatos.length === 1) return candidatos[0];
+  // Varias clínicas con el mismo CUIT y factura sin línea de clínica: la única que no la lleva.
+  const sinLinea = candidatos.filter((x) => !x.razonEnFactura);
+  if (!clinica && sinLinea.length === 1) return sinLinea[0];
+  return null;
+}
+const clientePorId = (id) => estado.clientes.find((c) => c.id === id) || null;
+const grupoDe = (f) => limpiarGrupo(clientePorId(f.clienteId)?.grupo);
+
+/** Período escrito en los ítems ("Correspondiente a Julio 2026") → '2026-07'. */
+function periodoDelTexto(f) {
+  const texto = (f.items || []).map((i) => i.descripcion).join(' ');
+  const re = new RegExp(`(${MESES.join('|')}|Setiembre)\\s+(?:de\\s+|del\\s+)?(20\\d\\d)`, 'i');
+  const m = re.exec(normalizar(texto).replace(/setiembre/, 'septiembre'));
+  if (!m) return null;
+  const mes = MESES.findIndex((x) => normalizar(x) === m[1].toLowerCase()) + 1;
+  return mes ? `${m[2]}-${dos(mes)}` : null;
+}
+
+// ---------------------------------------------------------------- CARGAR
+const hoy = new Date();
+const anterior = new Date(hoy.getFullYear(), hoy.getMonth() - 1, 1); // por defecto, el mes pasado
+$('sel-mes').innerHTML = MESES.map((m, i) => `<option value="${dos(i + 1)}" ${i === anterior.getMonth() ? 'selected' : ''}>${m}</option>`).join('');
+$('sel-anio').innerHTML = [-3, -2, -1, 0, 1].map((d) => hoy.getFullYear() + d)
+  .map((a) => `<option ${a === anterior.getFullYear() ? 'selected' : ''}>${a}</option>`).join('');
+
+const categoriaElegida = () => document.querySelector('input[name=categoria]:checked')?.value || '';
+const periodoElegido = () => `${$('sel-anio').value}-${$('sel-mes').value}`;
+
+/** Cambiar el tipo o el mes de arriba lo aplica a todas las facturas de la carga. */
+function aplicarAlLote() {
+  const cat = categoriaElegida();
+  $('periodo-abono').hidden = cat !== 'ABONO';
+  document.querySelectorAll('.tipo').forEach((l) => l.classList.toggle('elegido', l.querySelector('input').checked));
+  for (const fila of estado.lote) {
+    fila.categoria = cat;
+    fila.periodo = cat === 'ABONO' ? periodoElegido() : null;
+  }
+  dibujarLote();
+}
+$('tipos').addEventListener('change', aplicarAlLote);
+$('sel-mes').addEventListener('change', aplicarAlLote);
+$('sel-anio').addEventListener('change', aplicarAlLote);
+
+// Elegir o arrastrar archivos
+$('archivos').addEventListener('change', (e) => { agregarArchivos([...e.target.files]); e.target.value = ''; });
+const zona = $('zona');
+['dragenter', 'dragover'].forEach((t) => zona.addEventListener(t, (e) => { e.preventDefault(); zona.classList.add('encima'); }));
+['dragleave', 'drop'].forEach((t) => zona.addEventListener(t, () => zona.classList.remove('encima')));
+zona.addEventListener('drop', (e) => { e.preventDefault(); agregarArchivos([...e.dataTransfer.files]); });
+
+let leyendo = Promise.resolve();
+async function agregarArchivos(archivos) {
+  const pdfs = archivos.filter((a) => /\.pdf$/i.test(a.name) || a.type === 'application/pdf');
+  if (archivos.length && !pdfs.length) { aviso('Elegí archivos PDF.'); return; }
+  const cat = categoriaElegida();
+  const filas = pdfs.map((a) => ({ archivo: a.name, estado: 'leyendo', categoria: cat, periodo: cat === 'ABONO' ? periodoElegido() : null, _file: a }));
+  estado.lote.push(...filas);
+  dibujarLote();
+  // De a uno (pdf.js usa un solo proceso de fondo); en orden de llegada.
+  leyendo = leyendo.then(async () => {
+    const { leerFacturaPdf } = await import('./leer-factura.js');
+    for (const fila of filas) {
+      try {
+        const r = await leerFacturaPdf(await fila._file.arrayBuffer());
+        if (!r.ok) throw new Error(r.error);
+        const f = r.factura;
+        fila.factura = f;
+        fila.id = idFactura(f);
+        fila.clienteId = detectarCliente(f)?.id || null;
+        fila.periodoTexto = periodoDelTexto(f);
+        fila.estado = 'ok';
+      } catch (err) {
+        console.warn(fila.archivo, err);
+        fila.estado = 'error';
+        fila.error = /Invalid PDF|PDF header/i.test(err.message) ? 'No es un PDF válido.' : err.message;
+      }
+      delete fila._file;
+      dibujarLote();
+    }
+  }).catch((err) => { console.error(err); aviso('No se pudo cargar el lector de PDF. Revisá la conexión.'); });
+}
+
+/** Emisor más común entre las facturas guardadas: si una nueva es de otro CUIT, se avisa. */
+function emisorHabitual() {
+  const cuenta = {};
+  estado.facturas.forEach((f) => { if (f.emisorCuit) cuenta[f.emisorCuit] = (cuenta[f.emisorCuit] || 0) + 1; });
+  return Object.entries(cuenta).sort((a, b) => b[1] - a[1])[0]?.[0] || null;
+}
+
+/** Avisos de una fila (no impiden guardar, salvo los de "bloquea"). */
+function revisarFila(fila, i) {
+  const out = [];
+  if (fila.estado !== 'ok') return out;
+  const f = fila.factura;
+  if (estado.lote.findIndex((x) => x.id === fila.id) !== i) out.push({ t: 'Repetida en esta carga: no se guarda.', bloquea: true, repetida: true });
+  else if (estado.facturas.some((x) => x.id === fila.id)) out.push({ t: 'Ya estaba cargada: se actualiza.' });
+  if (!fila.categoria) out.push({ t: 'Elegí el tipo (arriba o acá).', bloquea: true });
+  if (fila.categoria === 'ABONO' && fila.periodoTexto && fila.periodoTexto !== fila.periodo) {
+    out.push({ t: `El texto dice ${fmtPeriodo(fila.periodoTexto)}.`, usarPeriodo: fila.periodoTexto });
+  }
+  if (!fila.clienteId) out.push({ t: 'Elegí el cliente (o crealo).' });
+  (f.avisos || []).forEach((t) => out.push({ t }));
+  const emisor = emisorHabitual();
+  if (emisor && f.emisorCuit && f.emisorCuit !== emisor) out.push({ t: `Emitida por otro CUIT (${fmtCuit(f.emisorCuit)}).` });
+  return out;
+}
+
+function opcionesCliente(f, elegido) {
+  const doc = soloDigitos(f.receptor?.doc);
+  const orden = (a, b) => a.nombre.localeCompare(b.nombre, 'es');
+  const mismos = estado.clientes.filter((c) => doc && soloDigitos(c.cuit) === doc).sort(orden);
+  const otros = estado.clientes.filter((c) => !mismos.includes(c)).sort(orden);
+  const opt = (c) => `<option value="${esc(c.id)}" ${c.id === elegido ? 'selected' : ''}>${esc(c.nombre)}${c.razonSocial ? ' · ' + esc(c.razonSocial) : ''}</option>`;
+  return `<option value="">— sin cliente —</option>`
+    + (mismos.length ? `<optgroup label="Mismo CUIT">${mismos.map(opt).join('')}</optgroup>` : '')
+    + (otros.length ? `<optgroup label="Otros clientes">${otros.map(opt).join('')}</optgroup>` : '');
+}
+const opcionesCategoria = (elegida) => `<option value="">— tipo —</option>` + CATEGORIAS.map((c) => `<option ${c === elegida ? 'selected' : ''}>${c}</option>`).join('');
+function selectsPeriodo(p) {
+  const [a, m] = (p || periodoElegido()).split('-');
+  const anios = new Set([-3, -2, -1, 0, 1].map((d) => String(hoy.getFullYear() + d)).concat(a));
+  return `<select data-f="mes" aria-label="Mes">${MESES.map((x, i) => `<option value="${dos(i + 1)}" ${dos(i + 1) === m ? 'selected' : ''}>${x}</option>`).join('')}</select>
+    <select data-f="anio" aria-label="Año">${[...anios].sort().map((x) => `<option ${x === a ? 'selected' : ''}>${x}</option>`).join('')}</select>`;
+}
+
+function dibujarLote() {
+  $('paso-revisar').hidden = !estado.lote.length;
+  if (!estado.lote.length) return;
+  const filas = estado.lote.map((fila, i) => {
+    if (fila.estado === 'leyendo') return `<tr class="leyendo"><td colspan="6">${esc(fila.archivo)}</td><td class="nota">leyendo…</td></tr>`;
+    if (fila.estado === 'error') {
+      return `<tr class="con-error" data-i="${i}"><td colspan="5"><strong>${esc(fila.archivo)}</strong><br><span class="error">${esc(fila.error)}</span></td>
+        <td><span class="marca mal">No se pudo leer</span></td><td><button class="quitar" data-quitar title="Quitar de la carga">×</button></td></tr>`;
+    }
+    const f = fila.factura;
+    const avisos = revisarFila(fila, i);
+    const clinica = clinicaDe(f);
+    const marca = avisos.some((a) => a.repetida) ? '<span class="marca mal">Repetida</span>'
+      : avisos.some((a) => a.bloquea) ? '<span class="marca alerta">Falta el tipo</span>'
+        : estado.facturas.some((x) => x.id === fila.id) ? '<span class="marca">Se actualiza</span>' : '<span class="marca bien">Nueva</span>';
+    return `<tr data-i="${i}">
+      <td><strong>${esc(fmtComprobante(f))}</strong><small>${esc(fila.archivo)}</small></td>
+      <td>${esc(fmtFecha(f.fecha))}</td>
+      <td class="celda-cliente">
+        <div class="cli-fila"><select data-f="cliente">${opcionesCliente(f, fila.clienteId)}</select>
+        ${fila.clienteId ? '' : '<button class="enlace" data-crear-cliente type="button">+ crear</button>'}</div>
+        <small>${esc(f.receptor?.razonSocial || '')}${f.receptor?.doc ? ' · ' + esc(fmtCuit(f.receptor.doc)) : ''}${clinica ? ' · <em>' + esc(clinica) + '</em>' : ''}</small>
+      </td>
+      <td class="celda-tipo"><select data-f="categoria">${opcionesCategoria(fila.categoria)}</select>
+        ${fila.categoria === 'ABONO' ? `<div class="periodo-fila">${selectsPeriodo(fila.periodo)}</div>` : ''}</td>
+      <td class="num">${esc(pesos(f.total))}<small>${f.items.length} ${f.items.length === 1 ? 'ítem' : 'ítems'}</small></td>
+      <td>${marca}${avisos.filter((a) => !a.repetida).map((a) => `<small class="${a.bloquea ? 'error' : 'alerta-txt'}">${esc(a.t)}${a.usarPeriodo ? ` <button class="enlace" data-usar-periodo="${a.usarPeriodo}" type="button">usar ${esc(fmtPeriodo(a.usarPeriodo))}</button>` : ''}</small>`).join('')}</td>
+      <td><button class="quitar" data-quitar title="Quitar de la carga">×</button></td>
+    </tr>`;
+  });
+  $('tabla-revisar').tBodies[0].innerHTML = filas.join('');
+  const ok = filasParaGuardar();
+  const leyendo = estado.lote.filter((x) => x.estado === 'leyendo').length;
+  const errores = estado.lote.filter((x) => x.estado === 'error').length;
+  const total = ok.reduce((s, x) => s + (x.factura.total || 0), 0);
+  $('revisar-resumen').textContent = [
+    `${ok.length} para guardar (${pesos(total)})`,
+    leyendo ? `${leyendo} leyendo` : '',
+    errores ? `${errores} sin leer` : '',
+  ].filter(Boolean).join(' · ');
+  // Abonos cuyo texto dice otro mes: corregirlos todos de una vez.
+  const distintos = estado.lote.filter((x) => x.estado === 'ok' && x.categoria === 'ABONO' && x.periodoTexto && x.periodoTexto !== x.periodo);
+  $('btn-usar-meses').hidden = distintos.length < 2;
+  $('btn-usar-meses').textContent = `usar el mes que dice el texto en las ${distintos.length} que no coinciden`;
+  $('btn-guardar').disabled = !!leyendo || !ok.length;
+  $('btn-guardar').textContent = ok.length ? `Guardar ${ok.length} ${ok.length === 1 ? 'factura' : 'facturas'}` : 'Guardar';
+}
+const filasParaGuardar = () => estado.lote.filter((x, i) => x.estado === 'ok' && !revisarFila(x, i).some((a) => a.repetida));
+
+$('tabla-revisar').addEventListener('change', (e) => {
+  const tr = e.target.closest('tr[data-i]');
+  if (!tr) return;
+  const fila = estado.lote[Number(tr.dataset.i)];
+  const f = e.target.dataset.f;
+  if (f === 'cliente') fila.clienteId = e.target.value || null;
+  if (f === 'categoria') { fila.categoria = e.target.value; fila.periodo = fila.categoria === 'ABONO' ? (fila.periodo || periodoElegido()) : null; }
+  if (f === 'mes' || f === 'anio') fila.periodo = `${tr.querySelector('[data-f=anio]').value}-${tr.querySelector('[data-f=mes]').value}`;
+  dibujarLote();
+});
+$('tabla-revisar').addEventListener('click', (e) => {
+  const tr = e.target.closest('tr[data-i]');
+  if (!tr) return;
+  const i = Number(tr.dataset.i);
+  const fila = estado.lote[i];
+  if (e.target.closest('[data-quitar]')) { estado.lote.splice(i, 1); dibujarLote(); return; }
+  if (e.target.closest('[data-usar-periodo]')) { fila.periodo = e.target.dataset.usarPeriodo; dibujarLote(); return; }
+  if (e.target.closest('[data-crear-cliente]')) abrirCliente(null, clienteSugerido(fila.factura));
+});
+$('btn-usar-meses').addEventListener('click', () => {
+  estado.lote.forEach((x) => { if (x.estado === 'ok' && x.categoria === 'ABONO' && x.periodoTexto) x.periodo = x.periodoTexto; });
+  dibujarLote();
+});
+$('btn-descartar').addEventListener('click', () => {
+  if (estado.lote.length && !confirm('¿Descartar las facturas leídas sin guardarlas?')) return;
+  estado.lote = [];
+  dibujarLote();
+});
+
+/** Datos para crear un cliente desde una factura. */
+function clienteSugerido(f) {
+  const clinica = clinicaDe(f);
+  const cond = CONDICIONES_IVA.find((c) => normalizar(c) === normalizar(f.receptor?.condicionIva)) || 'Consumidor Final';
+  const mismoCuit = estado.clientes.find((c) => soloDigitos(c.cuit) === soloDigitos(f.receptor?.doc));
+  return {
+    nombre: '', razonSocial: clinica || f.receptor?.razonSocial || '', razonEnFactura: !!clinica,
+    cuit: f.receptor?.doc || '', condicionIva: cond, domicilio: 1, grupo: mismoCuit?.grupo || '',
+  };
+}
+
+$('btn-guardar').addEventListener('click', async () => {
+  const filas = filasParaGuardar();
+  const sinTipo = filas.filter((x) => !x.categoria);
+  if (sinTipo.length) { errorCarga(`Falta elegir el tipo en ${sinTipo.length} ${sinTipo.length === 1 ? 'factura' : 'facturas'}.`); return; }
+  const sinCliente = filas.filter((x) => !x.clienteId).length;
+  if (sinCliente && !confirm(`${sinCliente} ${sinCliente === 1 ? 'factura queda' : 'facturas quedan'} sin cliente (se pueden asignar después). ¿Guardar igual?`)) return;
+  errorCarga('');
+  const boton = $('btn-guardar');
+  boton.disabled = true;
+  let n = 0;
+  try {
+    for (const fila of filas) {
+      const doc = armarFactura(fila);
+      await datos.guardarEn('facturas', doc);
+      const i = estado.facturas.findIndex((x) => x.id === doc.id);
+      if (i >= 0) estado.facturas[i] = doc; else estado.facturas.push(doc);
+      n++;
+    }
+    estado.lote = [];
+    aviso(`${n} ${n === 1 ? 'factura guardada' : 'facturas guardadas'}.`);
+    dibujarTodo();
+  } catch (err) {
+    console.error(err);
+    estado.lote = estado.lote.filter((x) => !filas.slice(0, n).includes(x));
+    errorCarga(`Se guardaron ${n} de ${filas.length}. No se pudo seguir: revisá la conexión y volvé a tocar Guardar.`);
+    dibujarTodo();
+  } finally { boton.disabled = false; }
+});
+function errorCarga(m) { $('cargar-error').textContent = m; $('cargar-error').hidden = !m; }
+
+/** Documento que se guarda: los datos leídos del PDF + cliente, clínica, tipo y período. */
+function armarFactura(fila) {
+  const { avisos, ...f } = fila.factura;
+  return {
+    ...f,
+    id: fila.id,
+    letra: letraDe(f),
+    clienteId: fila.clienteId || null,
+    clinica: clinicaDe(f),
+    categoria: fila.categoria,
+    periodo: fila.categoria === 'ABONO' ? fila.periodo : null,
+    periodoTexto: fila.periodoTexto || null,
+    archivo: fila.archivo,
+    cargada: new Date().toISOString(),
+  };
+}
+
+// ---------------------------------------------------------------- LISTA
+function dibujarFiltros() {
+  const g = $('f-grupo').value, c = $('f-cliente').value;
+  $('f-grupo').innerHTML = '<option value="">Todos los grupos</option>' + gruposDe(estado.clientes).map((x) => `<option ${x === g ? 'selected' : ''}>${esc(x)}</option>`).join('')
+    + `<option value="-" ${g === '-' ? 'selected' : ''}>(sin grupo)</option>`;
+  $('f-cliente').innerHTML = '<option value="">Todos los clientes</option>'
+    + [...estado.clientes].sort((a, b) => a.nombre.localeCompare(b.nombre, 'es'))
+      .map((x) => `<option value="${esc(x.id)}" ${x.id === c ? 'selected' : ''}>${esc(x.nombre)}</option>`).join('')
+    + `<option value="-" ${c === '-' ? 'selected' : ''}>(sin cliente)</option>`;
+  $('cuenta-facturas').textContent = estado.facturas.length || '';
+  $('cuenta-clientes').textContent = estado.clientes.length || '';
+}
+
+function textoDeFactura(f) {
+  const c = clientePorId(f.clienteId);
+  return normalizar([
+    c?.nombre, c?.razonSocial, c?.grupo, f.receptor?.razonSocial, f.receptor?.doc, f.clinica, f.categoria, fmtPeriodo(f.periodo),
+    f.numero, String(f.numero).padStart(8, '0'), fmtComprobante(f), fmtFecha(f.fecha), ...(f.items || []).map((i) => i.descripcion),
+  ].join(' '));
+}
+
+function facturasFiltradas() {
+  const palabras = normalizar($('f-buscar').value).split(' ').filter(Boolean);
+  const cat = $('f-categoria').value, grupo = $('f-grupo').value, cli = $('f-cliente').value;
+  const desde = $('f-desde').value, hasta = $('f-hasta').value;
+  return estado.facturas.filter((f) => {
+    if (cat && f.categoria !== cat) return false;
+    if (grupo === '-' ? grupoDe(f) : grupo && grupoDe(f) !== grupo) return false;
+    if (cli === '-' ? f.clienteId : cli && f.clienteId !== cli) return false;
+    if (desde && f.fecha < desde) return false;
+    if (hasta && f.fecha > hasta) return false;
+    if (palabras.length) { const t = textoDeFactura(f); if (!palabras.every((w) => t.includes(w))) return false; }
+    return true;
+  }).sort((a, b) => (b.fecha || '').localeCompare(a.fecha || '') || b.numero - a.numero);
+}
+
+function dibujarFacturas() {
+  const lista = facturasFiltradas();
+  const total = lista.reduce((s, f) => s + (f.total || 0), 0);
+  $('lista-resumen').textContent = estado.facturas.length
+    ? `${lista.length} de ${estado.facturas.length} ${estado.facturas.length === 1 ? 'factura' : 'facturas'} · total ${pesos(total)}`
+    : 'Todavía no cargaste facturas: andá a «Cargar».';
+  $('tabla-facturas').tBodies[0].innerHTML = lista.map((f) => {
+    const c = clientePorId(f.clienteId);
+    return `<tr data-id="${esc(f.id)}" class="clic">
+      <td>${esc(fmtFecha(f.fecha))}</td>
+      <td>${esc(fmtComprobante(f))}</td>
+      <td>${c ? `<strong>${esc(c.nombre)}</strong>` : '<span class="alerta-txt">sin cliente</span>'}<small>${esc(f.clinica || f.receptor?.razonSocial || '')}</small></td>
+      <td>${esc(grupoDe(f))}</td>
+      <td><span class="chip ${esc((f.categoria || '').split(' ')[0].toLowerCase())}">${esc(f.categoria || '—')}</span>${f.periodo ? `<small>${esc(fmtPeriodo(f.periodo))}</small>` : ''}</td>
+      <td class="num">${esc(pesos(f.total))}</td>
+    </tr>`;
+  }).join('');
+}
+['f-buscar', 'f-categoria', 'f-grupo', 'f-cliente', 'f-desde', 'f-hasta'].forEach((id) => $(id).addEventListener('input', dibujarFacturas));
+$('f-limpiar').addEventListener('click', () => {
+  ['f-buscar', 'f-categoria', 'f-grupo', 'f-cliente', 'f-desde', 'f-hasta'].forEach((id) => { $(id).value = ''; });
+  dibujarFacturas();
+});
+$('tabla-facturas').addEventListener('click', (e) => {
+  const tr = e.target.closest('tr[data-id]');
+  if (tr) abrirFactura(estado.facturas.find((f) => f.id === tr.dataset.id));
+});
+
+// Detalle de una factura (se puede corregir cliente, tipo y período)
+let facturaAbierta = null;
+function abrirFactura(f) {
+  if (!f) return;
+  facturaAbierta = f;
+  $('fac-titulo').textContent = fmtComprobante(f);
+  const r = f.receptor || {};
+  $('fac-cuerpo').innerHTML = `
+    <div class="fac-datos">
+      <div><span>Fecha</span>${esc(fmtFecha(f.fecha))}</div>
+      <div><span>Receptor</span>${esc(r.razonSocial || '')}<small>${esc(r.tipoDoc || '')} ${esc(fmtCuit(r.doc))} · ${esc(r.condicionIva || '')}</small><small>${esc(r.domicilio || '')}</small></div>
+      <div><span>Condición de venta</span>${esc(f.condicionVenta || '')}</div>
+      <div><span>CAE</span>${esc(f.cae || '')}<small>vence ${esc(fmtFecha(f.vtoCae))}</small></div>
+    </div>
+    <div class="fac-editar">
+      <label>Cliente <select data-f="cliente">${opcionesCliente(f, f.clienteId)}</select></label>
+      <label>Tipo <select data-f="categoria">${opcionesCategoria(f.categoria)}</select></label>
+      <label data-periodo ${f.categoria === 'ABONO' ? '' : 'hidden'}>Período del abono <span class="cli-fila">${selectsPeriodo(f.periodo)}</span></label>
+    </div>
+    <table class="tabla-f items-f">
+      <thead><tr><th class="num">Cant.</th><th>Descripción</th><th>Unidad</th><th class="num">Precio unit.</th><th class="num">Subtotal</th></tr></thead>
+      <tbody>${(f.items || []).map((i) => `<tr><td class="num">${esc(String(i.cantidad).replace('.', ','))}</td><td>${esc(i.descripcion)}</td><td>${esc(i.unidad)}</td><td class="num">${esc(pesos(i.precio))}</td><td class="num">${esc(pesos(i.subtotal))}</td></tr>`).join('')}</tbody>
+      <tfoot><tr><td></td><td colspan="3">Total</td><td class="num">${esc(pesos(f.total))}</td></tr></tfoot>
+    </table>
+    <p class="nota">Archivo: ${esc(f.archivo || '')}</p>`;
+  $('dlg-factura').showModal();
+}
+$('fac-cuerpo').addEventListener('change', (e) => {
+  if (e.target.dataset.f === 'categoria') $('fac-cuerpo').querySelector('[data-periodo]').hidden = e.target.value !== 'ABONO';
+});
+$('btn-fac-guardar').addEventListener('click', async () => {
+  const f = facturaAbierta;
+  const q = (s) => $('fac-cuerpo').querySelector(s);
+  const cat = q('[data-f=categoria]').value;
+  if (!cat) { aviso('Elegí el tipo.'); return; }
+  const nueva = {
+    ...f, clienteId: q('[data-f=cliente]').value || null, categoria: cat,
+    periodo: cat === 'ABONO' ? `${q('[data-f=anio]').value}-${q('[data-f=mes]').value}` : null,
+  };
+  try {
+    await datos.guardarEn('facturas', nueva);
+    estado.facturas[estado.facturas.indexOf(f)] = nueva;
+    $('dlg-factura').close();
+    dibujarTodo();
+    aviso('Cambios guardados.');
+  } catch (err) { console.error(err); aviso('No se pudo guardar. Revisá la conexión.'); }
+});
+$('btn-fac-borrar').addEventListener('click', async () => {
+  const f = facturaAbierta;
+  if (!confirm(`¿Borrar la ${fmtComprobante(f)} de esta lista? (En ARCA no cambia nada.)`)) return;
+  try {
+    await datos.borrarDe('facturas', f.id);
+    estado.facturas = estado.facturas.filter((x) => x !== f);
+    $('dlg-factura').close();
+    dibujarTodo();
+  } catch { aviso('No se pudo borrar.'); }
+});
+
+// ---------------------------------------------------------------- CLIENTES
+function dibujarClientes() {
+  const palabras = normalizar($('c-buscar').value).split(' ').filter(Boolean);
+  const porCliente = {};
+  estado.facturas.forEach((f) => { if (f.clienteId) { const x = (porCliente[f.clienteId] ||= { n: 0, total: 0 }); x.n++; x.total += f.total || 0; } });
+  const lista = estado.clientes.filter((c) => {
+    const t = normalizar([c.nombre, c.razonSocial, c.cuit, c.grupo].join(' '));
+    return palabras.every((w) => t.includes(w));
+  });
+  const grupos = new Map();
+  for (const c of lista) {
+    const g = limpiarGrupo(c.grupo) || '';
+    if (!grupos.has(g)) grupos.set(g, []);
+    grupos.get(g).push(c);
+  }
+  const orden = [...grupos.keys()].sort((a, b) => (!a) - (!b) || a.localeCompare(b, 'es'));
+  $('clientes-grupos').innerHTML = !estado.clientes.length
+    ? '<p class="cot-vacia">Todavía no hay clientes. Creálos acá o desde la cotización de la lista de precios.</p>'
+    : !lista.length ? '<p class="cot-vacia">Ningún cliente coincide.</p>'
+      : orden.map((g) => {
+        const cs = grupos.get(g).sort((a, b) => a.nombre.localeCompare(b.nombre, 'es'));
+        const tot = cs.reduce((s, c) => s + (porCliente[c.id]?.total || 0), 0);
+        return `<section class="grupo-f">
+          <h3>${g ? esc(g) : '<span class="nota">Sin grupo</span>'} <small>${cs.length} ${cs.length === 1 ? 'cliente' : 'clientes'}${tot ? ' · facturado ' + esc(pesos(tot)) : ''}</small></h3>
+          <table class="tabla-f"><thead><tr><th>Código</th><th>Razón social / clínica</th><th>CUIT</th><th>Condición IVA</th><th class="num">Facturas</th><th class="num">Total</th></tr></thead>
+          <tbody>${cs.map((c) => `<tr data-cli="${esc(c.id)}" class="clic">
+            <td><strong>${esc(c.nombre)}</strong></td>
+            <td>${esc(c.razonSocial || '')}${c.razonEnFactura ? ' <span class="chip">en la factura</span>' : ''}</td>
+            <td>${esc(fmtCuit(c.cuit))}</td><td>${esc(c.condicionIva || '')}</td>
+            <td class="num">${porCliente[c.id]?.n || ''}</td><td class="num">${porCliente[c.id] ? esc(pesos(porCliente[c.id].total)) : ''}</td>
+          </tr>`).join('')}</tbody></table>
+        </section>`;
+      }).join('');
+}
+$('c-buscar').addEventListener('input', dibujarClientes);
+$('clientes-grupos').addEventListener('click', (e) => {
+  const tr = e.target.closest('[data-cli]');
+  if (tr) abrirCliente(clientePorId(tr.dataset.cli));
+});
+$('btn-cliente-nuevo').addEventListener('click', () => abrirCliente(null));
+
+const fc = $('form-cliente');
+$('sel-condicion').innerHTML = CONDICIONES_IVA.map((c) => `<option>${esc(c)}</option>`).join('');
+let clienteEditando = null;
+function abrirCliente(c, sugerido = null) {
+  clienteEditando = c;
+  const d = c || sugerido || {};
+  fc.reset();
+  $('cli-titulo').textContent = c ? `Cliente ${c.nombre}` : 'Nuevo cliente';
+  fc.nombre.value = d.nombre || '';
+  fc.razonSocial.value = d.razonSocial || '';
+  fc.razonEnFactura.checked = !!d.razonEnFactura;
+  fc.cuit.value = fmtCuit(d.cuit);
+  fc.condicionIva.value = d.condicionIva || 'Consumidor Final';
+  fc.domicilio.value = String(d.domicilio || 1);
+  fc.grupo.value = d.grupo || '';
+  $('lista-grupos').innerHTML = opcionesGrupo(estado.clientes);
+  $('btn-cli-borrar').hidden = !c;
+  $('cli-error').hidden = true;
+  $('dlg-cliente').showModal();
+  fc.nombre.focus();
+}
+fc.addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const error = (m) => { $('cli-error').textContent = m; $('cli-error').hidden = false; };
+  const nombre = fc.nombre.value.trim();
+  const cuit = soloDigitos(fc.cuit.value);
+  if (!nombre) return error('Escribí el código de cliente.');
+  const repetido = estado.clientes.find((x) => x.id !== clienteEditando?.id && normalizar(x.nombre) === normalizar(nombre));
+  if (repetido) return error(`Ya existe un cliente con el código «${repetido.nombre}».`);
+  if (cuit && cuit.length !== 11 && (cuit.length < 7 || cuit.length > 8)) return error('El CUIT tiene 11 números (o el DNI 7 u 8).');
+  // Mismos campos que guarda la lista de precios (si no, se perderían al guardar desde acá).
+  const cliente = {
+    ...(clienteEditando || {}), nombre, cuit, condicionIva: fc.condicionIva.value, domicilio: Number(fc.domicilio.value) || 1,
+    razonSocial: fc.razonSocial.value.trim(), razonEnFactura: fc.razonEnFactura.checked, grupo: limpiarGrupo(fc.grupo.value),
+  };
+  try {
+    const id = await datos.guardarEn('clientes', cliente);
+    const guardado = { ...cliente, id };
+    const i = estado.clientes.findIndex((x) => x.id === id);
+    if (i >= 0) estado.clientes[i] = guardado; else estado.clientes.push(guardado);
+    // Un cliente nuevo o corregido puede resolver facturas de la carga que no tenían cliente.
+    estado.lote.forEach((f) => { if (f.estado === 'ok' && !f.clienteId) f.clienteId = detectarCliente(f.factura)?.id || null; });
+    $('dlg-cliente').close();
+    dibujarTodo();
+    aviso(`Cliente ${nombre} guardado.`);
+  } catch (err) {
+    console.error(err);
+    error('No se pudo guardar el cliente. Revisá la conexión.');
+  }
+});
+$('btn-cli-borrar').addEventListener('click', async () => {
+  const c = clienteEditando;
+  const n = estado.facturas.filter((f) => f.clienteId === c.id).length;
+  if (!confirm(`¿Borrar el cliente "${c.nombre}"?${n ? ` Sus ${n} facturas quedan sin cliente.` : ''} Las cotizaciones guardadas conservan sus datos.`)) return;
+  try {
+    await datos.borrarDe('clientes', c.id);
+    estado.clientes = estado.clientes.filter((x) => x.id !== c.id);
+    $('dlg-cliente').close();
+    dibujarTodo();
+  } catch { aviso('No se pudo borrar.'); }
+});
+
+// ---------------------------------------------------------------- aviso
+let temporizadorAviso;
+function aviso(texto) {
+  const el = $('aviso');
+  el.textContent = texto;
+  el.hidden = false;
+  clearTimeout(temporizadorAviso);
+  temporizadorAviso = setTimeout(() => { el.hidden = true; }, 3500);
+}

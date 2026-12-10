@@ -24,6 +24,7 @@
       <input id="busqueda" type="search" placeholder="Buscar por código, nombre, categoría o proveedor…  (Esc borra)" autocomplete="off" spellcheck="false">
       <button id="btn-cotizaciones" class="btn" title="Cotizaciones guardadas">Cotizaciones <span id="insignia-pend" class="insignia" hidden></span></button>
       <button id="btn-abonos" class="btn" title="Abonos: actualizar período, cotización y precios en grupo">Abonos</button>
+      <a class="btn" id="lnk-facturas" href="facturas.html" title="Cargar y buscar las facturas emitidas (PDF de ARCA)">Facturas</a>
       <button id="btn-nuevo" class="btn">+ Nuevo producto</button>
       <button id="btn-cotizacion" class="cotizacion" title="Cotización del dólar">
         <span id="cot-etiqueta" class="cot-etiqueta">Dólar BNA</span>
@@ -34,6 +35,7 @@
         <summary class="btn icono" aria-label="Menú">⋯</summary>
         <div class="menu-lista">
           <button id="btn-nuevo-menu" class="solo-movil">+ Nuevo producto</button>
+          <button id="btn-facturas-menu" class="solo-movil">Facturas…</button>
           <button id="btn-importar">Importar desde Excel…</button>
           <button id="btn-exportar">Descargar Excel (copia)</button>
           <button id="btn-marcador">Instalar marcador "Pegar en ARCA"…</button>
@@ -173,6 +175,7 @@
           </div>
           <label>CUIT / DNI <input name="cuit" inputmode="numeric" autocomplete="off" placeholder="20-12345678-9"></label>
           <label>Condición frente al IVA <select name="condicionIva" id="sel-condicion"></select></label>
+          <label class="ancho">Grupo de empresas (opcional; para agrupar clínicas en Facturas) <input name="grupo" list="lista-grupos" autocomplete="off" placeholder="ej. NEFROLOGÍA ARGENTINA"><datalist id="lista-grupos"></datalist></label>
           <label class="ancho">Domicilio comercial en ARCA (por si el CUIT tiene varios)
             <select name="domicilio">
               <option value="1">1º — el primero de la lista de ARCA (lo normal)</option>

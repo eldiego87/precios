@@ -1,0 +1,99 @@
+/* Facturas: usa las variables y componentes de estilos.css; acá solo lo propio de esta página. */
+.app-f { min-height: 100vh; display: flex; flex-direction: column; }
+.app-f .barra { position: sticky; top: 0; z-index: 5; }
+.app-f .titulo { width: auto; }
+
+.pestanas { display: flex; gap: 4px; background: var(--fondo); padding: 3px; border-radius: 10px; }
+.pestana { border: 0; background: none; padding: 6px 14px; border-radius: 8px; cursor: pointer; color: var(--suave); font-weight: 500; }
+.pestana.activa { background: var(--superficie); color: var(--texto); box-shadow: var(--sombra); }
+.cuenta { font-size: 12px; color: var(--suave); font-variant-numeric: tabular-nums; }
+
+.pagina { padding: 18px 20px 40px; max-width: 1400px; width: 100%; margin: 0 auto; display: flex; flex-direction: column; gap: 16px; }
+
+/* ---------- Cargar ---------- */
+.paso { background: var(--superficie); border: 1px solid var(--borde); border-radius: 14px; padding: 16px 18px; display: flex; flex-direction: column; gap: 12px; }
+.paso h2 { margin: 0; font-size: 16px; display: flex; align-items: center; gap: 10px; }
+.nro { display: inline-grid; place-items: center; width: 24px; height: 24px; border-radius: 50%; background: var(--acento); color: var(--acento-texto); font-size: 13px; }
+.paso-titulo { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+
+.tipos { display: flex; gap: 10px; flex-wrap: wrap; }
+.tipo { border: 2px solid var(--borde); border-radius: 10px; padding: 10px 18px; cursor: pointer; font-weight: 600; letter-spacing: .02em; display: flex; align-items: center; gap: 8px; user-select: none; }
+.tipo:hover { border-color: var(--acento); }
+.tipo.elegido { border-color: var(--acento); background: var(--acento-suave); }
+.periodo { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+
+select, .filtros-f input, .rango input {
+  padding: 7px 10px; border: 1px solid var(--borde); border-radius: 8px; background: var(--fondo); color: var(--texto); font: inherit; font-size: 14px;
+}
+.zona {
+  border: 2px dashed var(--borde); border-radius: 12px; padding: 28px 16px; text-align: center; cursor: pointer;
+  display: flex; flex-direction: column; gap: 4px; align-items: center; color: var(--texto);
+}
+.zona small { color: var(--suave); }
+.zona:hover, .zona.encima { border-color: var(--acento); background: var(--acento-suave); }
+
+/* ---------- Tablas ---------- */
+.tabla-envoltura { overflow-x: auto; }
+.tabla-f { width: 100%; border-collapse: collapse; font-size: 14px; }
+.tabla-f th { text-align: left; font-size: 11px; text-transform: uppercase; letter-spacing: .04em; color: var(--suave); font-weight: 600; padding: 6px 8px; border-bottom: 1px solid var(--borde); white-space: nowrap; }
+.tabla-f th.num { text-align: right; }
+.tabla-f td { padding: 8px; border-bottom: 1px solid var(--borde); vertical-align: top; }
+.tabla-f td small { display: block; color: var(--suave); font-size: 12px; margin-top: 2px; }
+.tabla-f tfoot td { font-weight: 700; border-bottom: 0; }
+.tabla-f tr.clic { cursor: pointer; }
+.tabla-f tr.clic:hover td { background: var(--acento-suave); }
+.tabla-f tr.leyendo td { color: var(--suave); }
+.tabla-f tr.con-error td { background: color-mix(in srgb, var(--peligro) 8%, transparent); }
+.celda-cliente select { max-width: 320px; }
+.cli-fila { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
+.celda-tipo { min-width: 220px; }
+.celda-tipo > select { width: 100%; }
+.periodo-fila { display: flex; gap: 6px; margin-top: 6px; }
+.periodo-fila select { flex: 1; }
+.alerta-txt { color: var(--favorito); }
+.tabla-f td small.alerta-txt { color: var(--favorito); }
+.tabla-f td small.error { color: var(--peligro); }
+.grupo-f .tabla-f { table-layout: fixed; }
+.grupo-f .tabla-f th:nth-child(1) { width: 20%; }
+.grupo-f .tabla-f th:nth-child(2) { width: 34%; }
+.grupo-f .tabla-f th:nth-child(3) { width: 14%; }
+.grupo-f .tabla-f th:nth-child(4) { width: 14%; }
+.grupo-f .tabla-f th:nth-child(5) { width: 7%; }
+
+.marca { display: inline-block; font-size: 12px; font-weight: 600; border-radius: 6px; padding: 1px 8px; background: var(--fondo); color: var(--suave); white-space: nowrap; }
+.marca.bien { background: color-mix(in srgb, var(--positivo) 15%, transparent); color: var(--positivo); }
+.marca.alerta { background: color-mix(in srgb, var(--favorito) 18%, transparent); color: var(--favorito); }
+.marca.mal { background: color-mix(in srgb, var(--peligro) 14%, transparent); color: var(--peligro); }
+
+.chip { display: inline-block; font-size: 11px; font-weight: 700; letter-spacing: .03em; border-radius: 5px; padding: 0 6px; border: 1px solid var(--borde); color: var(--suave); white-space: nowrap; }
+.chip.abono { color: var(--acento); border-color: var(--acento); }
+.chip.extras { color: var(--positivo); border-color: var(--positivo); }
+.chip.ventas { color: var(--favorito); border-color: var(--favorito); }
+
+/* ---------- Lista ---------- */
+.filtros-f { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+#f-buscar, #c-buscar { flex: 1; min-width: 240px; }
+.rango { display: flex; align-items: center; gap: 6px; font-size: 13px; color: var(--suave); }
+.resumen { margin: 0; }
+
+/* ---------- Clientes ---------- */
+#clientes-grupos { display: flex; flex-direction: column; gap: 16px; }
+.grupo-f { background: var(--superficie); border: 1px solid var(--borde); border-radius: 14px; padding: 12px 14px; }
+.grupo-f h3 { margin: 0 0 6px; font-size: 15px; }
+.grupo-f h3 small { font-weight: 400; color: var(--suave); font-size: 13px; margin-left: 8px; }
+
+/* ---------- Detalle de factura ---------- */
+.dialogo.grande-f { width: min(900px, calc(100vw - 32px)); }
+.fac-datos { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 10px 16px; background: var(--fondo); border-radius: 10px; padding: 12px 14px; font-size: 14px; }
+.fac-datos span { display: block; font-size: 11px; text-transform: uppercase; letter-spacing: .04em; color: var(--suave); }
+.fac-datos small { display: block; color: var(--suave); font-size: 12px; }
+.fac-editar { display: flex; gap: 12px; flex-wrap: wrap; align-items: end; margin: 12px 0; }
+.fac-editar label { min-width: 200px; }
+.items-f td:nth-child(2) { width: 50%; }
+
+@media (max-width: 900px) {
+  .app-f .barra { flex-wrap: wrap; }
+  .pestanas { order: 3; width: 100%; }
+  .pestana { flex: 1; }
+  .pagina { padding: 12px 10px 30px; }
+}
