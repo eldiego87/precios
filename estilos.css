@@ -442,7 +442,7 @@ kbd { font-family: inherit; font-size: 12px; border: 1px solid var(--borde); bor
 .abonos-lista { display: flex; flex-direction: column; gap: 10px; max-height: 58vh; overflow-y: auto; }
 .abono { border: 1px solid var(--borde); border-radius: 12px; padding: 12px; display: flex; flex-direction: column; gap: 8px; }
 .abono.nuevo { border-color: var(--acento); border-style: dashed; }
-.abono-fila { display: grid; grid-template-columns: 1.4fr 1fr 1fr; gap: 10px; }
+.abono-fila { display: grid; grid-template-columns: 1.4fr 1fr 1fr 1fr; gap: 10px; }
 .abono label { display: flex; flex-direction: column; gap: 4px; font-size: 12px; color: var(--suave); }
 .abono textarea { min-height: 84px; resize: vertical; font-family: inherit; }
 .abono-vista { display: grid; grid-template-columns: 1fr auto; gap: 8px 14px; background: var(--acento-suave); border-radius: 10px; padding: 10px 12px; font-size: 13px; }

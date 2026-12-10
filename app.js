@@ -1017,8 +1017,9 @@ $('cots-lista').addEventListener('click', async (e) => {
 });
 
 // ---------------------------------------------------------------- abonos
-// Productos de SERVICIOS con una plantilla de texto ({PERIODO}, {FECHA}, {USD}, {COTIZACION}) y un precio en U$S.
-// "Actualizar valores" completa la plantilla en todos y pone precio final $ = U$S × cotización.
+// Productos de SERVICIOS con una plantilla de texto ({PERIODO}, {FECHA}, {USD}, {PESOS}, {COTIZACION}) y un precio
+// final en U$S (usdAbono) o en pesos (pesosAbono): uno de los dos.
+// "Actualizar valores" completa la plantilla en todos y pone precio final $ = U$S × cotización, o los PESOS tal cual.
 const fa = $('form-abonos');
 const EJEMPLO_ABONO = {
   codigo: 'SANCAESTERILIZACION',
@@ -1031,19 +1032,27 @@ const hoyDMY = () => { const d = new Date(); return `${dosD(d.getDate())}/${dosD
 function paramsAbono() {
   return { periodo: fa.periodo.value.trim(), fecha: fa.fecha.value.trim(), cotizacion: leerNumero(fa.cotizacion.value) };
 }
-function aplicarPlantilla(plantilla, usd, prm) {
-  return String(plantilla || '')
+const enPesos = (a) => Number(a.pesosAbono) > 0;
+/** Precio final en pesos de un abono: los PESOS cargados, o U$S × cotización (null si falta algo). */
+function finalAbono(a, prm) {
+  if (enPesos(a)) return Number(a.pesosAbono);
+  return Number(a.usdAbono) > 0 && Number(prm.cotizacion) > 0 ? Number(a.usdAbono) * Number(prm.cotizacion) : null;
+}
+function aplicarPlantilla(a, prm) {
+  return String(a.plantilla || '')
     .replace(/\{PERIODO\}/gi, prm.periodo || '')
     .replace(/\{FECHA\}/gi, prm.fecha || '')
-    .replace(/\{USD\}/gi, textoNum(usd))
+    .replace(/\{USD\}/gi, enPesos(a) ? '' : textoNum(a.usdAbono))
+    .replace(/\{PESOS\}/gi, enPesos(a) ? textoNum(a.pesosAbono) : '')
     .replace(/\{COTIZACION\}/gi, textoNum(prm.cotizacion));
 }
 /** Campos de producto de un abono con los parámetros dados (precio guardado sin IVA, como todos). */
 function camposAbono(a, prm) {
-  const final = (Number(a.usdAbono) || 0) * (Number(prm.cotizacion) || 0);
+  const final = finalAbono(a, prm) || 0;
   return {
-    abono: true, plantilla: a.plantilla, usdAbono: Number(a.usdAbono) || 0,
-    descripcion: aplicarPlantilla(a.plantilla, a.usdAbono, prm),
+    abono: true, plantilla: a.plantilla,
+    usdAbono: enPesos(a) ? 0 : (Number(a.usdAbono) || 0), pesosAbono: enPesos(a) ? Number(a.pesosAbono) : 0,
+    descripcion: aplicarPlantilla(a, prm),
     categoria: 'SERVICIOS', moneda: 'ARS', precioUSD: null, costoUSD: null, margen: null,
     precioARS: Math.round((final / (1 + IVA)) * 1e6) / 1e6,
   };
@@ -1064,7 +1073,8 @@ function htmlAbono(a, nuevo = false) {
   return `<div class="abono ${nuevo ? 'nuevo' : ''}" data-abono="${esc(a.id || 'nuevo')}">
     <div class="abono-fila">
       <label>Código <input data-f="codigo" value="${esc(a.codigo || '')}" autocomplete="off" spellcheck="false"></label>
-      <label>Precio U$S (final) <input data-f="usd" value="${esc(paraCampo(a.usdAbono))}" inputmode="decimal" autocomplete="off"></label>
+      <label>Precio U$S (final) <input data-f="usd" value="${esc(enPesos(a) ? '' : paraCampo(a.usdAbono))}" inputmode="decimal" autocomplete="off"></label>
+      <label>PESOS (final) <input data-f="pesos" value="${esc(enPesos(a) ? paraCampo(a.pesosAbono) : '')}" inputmode="decimal" autocomplete="off"></label>
       <label>Unidad <select data-f="unidad">${unidades}</select></label>
     </div>
     <label>Texto <textarea data-f="plantilla" rows="4" spellcheck="false">${esc(a.plantilla || '')}</textarea></label>
@@ -1087,18 +1097,22 @@ function dibujarAbonos(nuevo = null) {
 
 function leerTarjeta(card) {
   const v = (f) => card.querySelector(`[data-f="${f}"]`).value;
-  return { codigo: v('codigo').trim(), usdAbono: leerNumero(v('usd')), unidad: Number(v('unidad')) || 7, plantilla: v('plantilla').replace(/\r/g, '').trim() };
+  return { codigo: v('codigo').trim(), usdAbono: leerNumero(v('usd')), pesosAbono: leerNumero(v('pesos')), unidad: Number(v('unidad')) || 7, plantilla: v('plantilla').replace(/\r/g, '').trim() };
 }
 function vistaAbono(card) {
   const a = leerTarjeta(card);
   const prm = paramsAbono();
-  card.querySelector('[data-vista]').textContent = aplicarPlantilla(a.plantilla, a.usdAbono, prm) || '(sin texto)';
-  card.querySelector('[data-final]').textContent = a.usdAbono && prm.cotizacion ? pesos(a.usdAbono * prm.cotizacion) : '—';
+  card.querySelector('[data-vista]').textContent = aplicarPlantilla(a, prm) || '(sin texto)';
+  const final = finalAbono(a, prm);
+  card.querySelector('[data-final]').textContent = final ? pesos(final) : '—';
 }
 
 $('btn-abonos').addEventListener('click', abrirAbonos);
 fa.addEventListener('input', (e) => {
   const card = e.target.closest('[data-abono]');
+  // U$S o PESOS: escribir en uno borra el otro.
+  const otro = { usd: 'pesos', pesos: 'usd' }[e.target.dataset.f];
+  if (card && otro && e.target.value.trim()) card.querySelector(`[data-f="${otro}"]`).value = '';
   if (card) vistaAbono(card);
   else $('abonos-lista').querySelectorAll('[data-abono]').forEach(vistaAbono); // cambió un dato común
 });
@@ -1111,7 +1125,7 @@ $('btn-abono-dolar').addEventListener('click', () => {
 $('btn-abono-nuevo').addEventListener('click', () => {
   if ($('abonos-lista').querySelector('.abono.nuevo')) return;
   const hay = estado.productos.some((p) => p.abono);
-  dibujarAbonos(hay ? { plantilla: '', usdAbono: null, unidad: 7 } : { ...EJEMPLO_ABONO, unidad: 7 });
+  dibujarAbonos(hay ? { plantilla: '', usdAbono: null, pesosAbono: null, unidad: 7 } : { ...EJEMPLO_ABONO, unidad: 7 });
   $('abonos-lista').querySelector('.abono.nuevo [data-f="codigo"]').focus();
 });
 
@@ -1137,10 +1151,10 @@ $('abonos-lista').addEventListener('click', async (e) => {
   const prm = paramsAbono();
   if (!a.codigo) return errorAbonos('Escribí el código del abono.');
   if (!a.plantilla) return errorAbonos('Escribí el texto del abono.');
-  if (!(a.usdAbono > 0)) return errorAbonos('Escribí el precio en U$S.');
+  if (!(a.usdAbono > 0) && !enPesos(a)) return errorAbonos('Escribí el precio en U$S o en PESOS.');
   const repetido = estado.productos.find((x) => x.id !== id && normalizar(x.codigo) === normalizar(a.codigo));
   if (repetido) return errorAbonos(`Ya existe un producto con el código ${repetido.codigo}.`);
-  if (!(prm.cotizacion > 0)) return errorAbonos('Completá la cotización (U$S 1 = $) arriba.');
+  if (!enPesos(a) && !(prm.cotizacion > 0)) return errorAbonos('Completá la cotización (U$S 1 = $) arriba.');
   errorAbonos('');
   const anterior = id !== 'nuevo' ? porId(id) : null;
   const producto = {
@@ -1159,20 +1173,24 @@ $('abonos-lista').addEventListener('click', async (e) => {
 $('btn-abonos-actualizar').addEventListener('click', async () => {
   const prm = paramsAbono();
   if (!prm.periodo || !prm.fecha) return errorAbonos('Completá el período y la fecha de cotización.');
-  if (!(prm.cotizacion > 0)) return errorAbonos('Completá la cotización (U$S 1 = $).');
   if ($('abonos-lista').querySelector('.abono.nuevo')) return errorAbonos('Hay un abono nuevo sin crear: creálo o cancelalo primero.');
   const abonos = estado.productos.filter((p) => p.abono);
+  // Lo que esté escrito en cada tarjeta (por si se cambió el texto o el precio sin tocar "Guardar").
+  const escritos = abonos.map((p) => {
+    const card = $('abonos-lista').querySelector(`[data-abono="${CSS.escape(p.id)}"]`);
+    const a = card ? leerTarjeta(card) : p;
+    const precio = a.usdAbono > 0 || enPesos(a) ? { usdAbono: a.usdAbono, pesosAbono: a.pesosAbono } : { usdAbono: p.usdAbono, pesosAbono: p.pesosAbono };
+    return { p, a: { codigo: a.codigo || p.codigo, unidad: a.unidad || p.unidad, plantilla: a.plantilla || p.plantilla, ...precio } };
+  });
+  if (escritos.some(({ a }) => !enPesos(a)) && !(prm.cotizacion > 0)) return errorAbonos('Completá la cotización (U$S 1 = $).');
   const boton = $('btn-abonos-actualizar');
   boton.disabled = true;
   errorAbonos('');
   try {
     await datos.guardarConfig({ abonos: prm });
     estado.abonoParams = prm;
-    // Toma lo que esté escrito en cada tarjeta (por si se cambió el texto o el precio sin tocar "Guardar").
-    for (const p of abonos) {
-      const card = $('abonos-lista').querySelector(`[data-abono="${CSS.escape(p.id)}"]`);
-      const a = card ? leerTarjeta(card) : p;
-      const nuevo = { ...p, codigo: a.codigo || p.codigo, unidad: a.unidad || p.unidad, ...camposAbono({ plantilla: a.plantilla || p.plantilla, usdAbono: a.usdAbono || p.usdAbono }, prm) };
+    for (const { p, a } of escritos) {
+      const nuevo = { ...p, codigo: a.codigo, unidad: a.unidad, ...camposAbono(a, prm) };
       await datos.guardarProducto(nuevo);
       estado.productos[estado.productos.indexOf(p)] = prepararProducto(nuevo);
     }
@@ -1347,7 +1365,7 @@ function leerFicha() {
     ...(editando?.abono ? {
       // Un abono conserva texto, precio y plantilla (se editan en Abonos).
       descripcion: editando.descripcion, moneda: 'ARS', precioARS: editando.precioARS, precioUSD: null,
-      costoUSD: null, margen: null, abono: true, plantilla: editando.plantilla, usdAbono: editando.usdAbono,
+      costoUSD: null, margen: null, abono: true, plantilla: editando.plantilla, usdAbono: editando.usdAbono, pesosAbono: editando.pesosAbono ?? 0,
     } : {}),
   };
 }

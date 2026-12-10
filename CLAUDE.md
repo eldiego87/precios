@@ -109,10 +109,11 @@ Auth Google, dominios `localhost` + `eldiego87.github.io`. Nunca pasar a Blaze s
   servidor de prueba → `_prueba/salida.pdf`; ver con `pdftoppm -r 70 -png`).
 
 ## Abonos (pestaña "Abonos")
-- Productos de SERVICIOS con `abono: true`, `plantilla` (texto con `{PERIODO}`, `{FECHA}`, `{USD}`, `{COTIZACION}`,
-  admite saltos de línea) y `usdAbono` (precio U$S final). Datos comunes en config `abonos` {periodo, fecha (texto), cotizacion}.
-- "Actualizar valores": completa la plantilla en TODOS y pone precio final $ = U$S × cotización (se guarda `precioARS`
-  sin IVA = final/1,21 con 6 decimales). Números en el texto: sin separador de miles (ej. "$1570").
+- Productos de SERVICIOS con `abono: true`, `plantilla` (texto con `{PERIODO}`, `{FECHA}`, `{USD}`, `{PESOS}`, `{COTIZACION}`,
+  admite saltos de línea) y precio final en **U$S (`usdAbono`) o en PESOS (`pesosAbono`)**, uno de los dos (pedido de Diego
+  10/12/2026; escribir en una casilla borra la otra; 0 = no se usa). Datos comunes en config `abonos` {periodo, fecha (texto), cotizacion}.
+- "Actualizar valores": completa la plantilla en TODOS y pone precio final $ = U$S × cotización, o los PESOS tal cual
+  (se guarda `precioARS` sin IVA = final/1,21 con 6 decimales). La cotización solo es obligatoria si hay algún abono en U$S. Números en el texto: sin separador de miles (ej. "$1570").
 - En la ficha normal, texto y precio de un abono están bloqueados (`leerFicha` conserva los campos de abono).
 - Importar Excel conserva los abonos. Buscar "abono" los encuentra a todos. Saltos de línea: CSS `pre-line`.
 - Primer abono de Diego: SANCAESTERILIZACION (viene precargado como ejemplo si no hay abonos).
