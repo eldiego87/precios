@@ -131,6 +131,15 @@ ahora (la chica que factura podría sumarse después: habría que darle acceso a
   Se guarda `anulada: { motivo, notaCredito: 'PPPPP-NNNNNNNN', fecha, en }`. La factura queda en la lista tachada
   con "ANULADA"; **no suma** en totales (lista ni clientes). Filtro "Solo vigentes / Solo anuladas". Se puede
   deshacer desde el detalle. Avisa si esa NC ya anula otra. (Las NC no se cargan como PDF por ahora.)
+- **Cobrada** (pedido de Diego 10/12/2026): botón por fila o **tildar varias** (casilla por fila + "tildar todas las
+  que se ven"; solo pendientes) → barra "N tildadas · $ · Marcar como cobradas". Diálogo: **medio de pago** (texto
+  libre con sugerencias) + **fecha de pago** (hoy). Se guarda `cobrada: { medio, fecha, en }`. Deshacer desde el detalle.
+- **Vencimiento** = emisión + 35 días corridos. Fondo de la celda según días desde la emisión: 0–28 verde, 29–35
+  amarillo, 36+ rojo; solo mientras está pendiente (cobradas y anuladas sin color). Debajo: "faltan N días / vence hoy /
+  vencida hace N días".
+- Columna **Pago** (vacía hasta cobrar): "N días antes/después del vencimiento"; letras verdes si se cobró a los
+  0–35 días de la emisión, rojas desde 36. Filtro de estado: pendientes de cobro, vencidas sin cobrar, cobradas,
+  no anuladas, anuladas. Resumen: total y pendiente de cobro.
 - Pendiente / ideas: más filtros y búsquedas (pedido para después), marcar cotización "Facturada" al cargar, acceso
   para la chica, TXT para avisar facturas sin PDF.
 
@@ -186,6 +195,7 @@ Importador: descarta filas "caca*", unifica proveedores por mayúsculas/espacios
 (Firefox es snap: guardar capturas en el home, no en /tmp). `_prueba/index.html` se genera desde `index.html`
 (import map + base href): regenerarlo si cambia el HTML. Para frenar el servidor: `kill` por PID
 (no `pkill -f` con la ruta: mata al propio shell).
-Facturas: `_prueba/facturas.html?paso=tipo|cargar|cargar-pocos|crear|creado|meses|revisado|guardado|lista|lista-buscar|lista-imde|lista-extras|detalle|anular|anulada|anulada-filtro|anulada-detalle|clientes|cliente-editar|vacio&pdf=1`
+Facturas: `_prueba/facturas.html?paso=tipo|cargar|cargar-pocos|crear|creado|meses|revisado|guardado|lista|lista-buscar|lista-imde|lista-extras|detalle|anular|anulada|anulada-filtro|anulada-detalle|cobro|cobro-tildadas|cobro-dialogo|cobro-hecho|cobro-vencidas|cobro-detalle|clientes|cliente-editar|vacio&pdf=1`
 (`&pdf=1` alarga la demora de la captura a 18 s). Usa los PDF reales copiados en `_prueba/facturas/` (+ `lista.json`)
-y clientes de ejemplo sembrados en el stub. `_prueba/leer.html` lee todos y manda el resultado a `_prueba/salida.json`.
+y clientes de ejemplo sembrados en el stub. Los pasos `cobro*` siembran las 15 facturas de `salida.json` con fechas
+variadas (el stub de login espera `window.__semilla`). `_prueba/leer.html` lee todos y manda el resultado a `_prueba/salida.json`.

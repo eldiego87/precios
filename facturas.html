@@ -87,15 +87,21 @@
         <select id="f-categoria"><option value="">Todos los tipos</option><option>ABONO</option><option>EXTRAS</option><option>VENTAS ESPECIALES</option></select>
         <select id="f-grupo"><option value="">Todos los grupos</option></select>
         <select id="f-cliente"><option value="">Todos los clientes</option></select>
-        <select id="f-estado"><option value="">Vigentes y anuladas</option><option value="vigentes">Solo vigentes</option><option value="anuladas">Solo anuladas</option></select>
+        <select id="f-estado"><option value="">Todos los estados</option><option value="pendientes">Pendientes de cobro</option><option value="vencidas">Vencidas sin cobrar</option><option value="cobradas">Cobradas</option><option value="vigentes">No anuladas</option><option value="anuladas">Anuladas</option></select>
         <label class="rango">Desde <input id="f-desde" type="date"></label>
         <label class="rango">Hasta <input id="f-hasta" type="date"></label>
         <button id="f-limpiar" class="enlace" type="button">limpiar</button>
       </div>
       <p id="lista-resumen" class="resumen"></p>
+      <div id="barra-seleccion" class="barra-seleccion" hidden>
+        <span id="sel-texto"></span>
+        <span class="espacio"></span>
+        <button id="btn-sel-quitar" class="btn chico" type="button">Quitar selección</button>
+        <button id="btn-sel-cobrar" class="btn primario" type="button">Marcar como cobradas</button>
+      </div>
       <div class="tabla-envoltura">
         <table class="tabla-f" id="tabla-facturas">
-          <thead><tr><th>Fecha</th><th>Comprobante</th><th>Cliente / clínica</th><th>Grupo</th><th>Tipo</th><th class="num">Total</th><th></th></tr></thead>
+          <thead><tr><th class="celda-tilde"><input type="checkbox" id="tilde-todas" title="Tildar todas las pendientes que se ven" aria-label="Tildar todas"></th><th>Fecha</th><th>Comprobante</th><th>Cliente / clínica</th><th>Grupo</th><th>Tipo</th><th class="num">Total</th><th>Vencimiento</th><th>Pago</th><th></th></tr></thead>
           <tbody></tbody>
         </table>
       </div>
@@ -122,6 +128,32 @@
         <button type="button" class="btn peligro" id="btn-fac-borrar">Borrar de la lista</button>
         <span class="espacio"></span>
         <button type="button" class="btn primario" id="btn-fac-guardar">Guardar cambios</button>
+      </div>
+    </form>
+  </dialog>
+
+  <!-- Cobrar una o varias facturas: medio y fecha de pago -->
+  <dialog id="dlg-cobrar" class="dialogo">
+    <form id="form-cobrar" method="dialog">
+      <h2 id="cobrar-titulo">Marcar como cobrada</h2>
+      <p id="cobrar-datos" class="nota"></p>
+      <div class="grilla">
+        <label>Medio de pago <input name="medio" list="lista-medios" autocomplete="off" placeholder="Elegí uno o escribilo"></label>
+        <label>Fecha de pago <input name="fecha" type="date"></label>
+      </div>
+      <datalist id="lista-medios">
+        <option value="Transferencia">
+        <option value="Echeq">
+        <option value="Cheque">
+        <option value="Efectivo">
+        <option value="Depósito">
+        <option value="Mercado Pago">
+      </datalist>
+      <p id="cobrar-error" class="error" hidden></p>
+      <div class="acciones">
+        <span class="espacio"></span>
+        <button type="button" class="btn" data-cerrar>Cancelar</button>
+        <button type="submit" class="btn primario" id="btn-cobrar-ok">Marcar como cobrada</button>
       </div>
     </form>
   </dialog>

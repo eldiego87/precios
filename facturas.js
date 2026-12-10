@@ -17,6 +17,7 @@ const dos = (n) => String(n).padStart(2, '0');
 const fmtFecha = (iso) => (iso ? iso.split('-').reverse().join('/') : '');
 /** '2026-07' → 'Julio 2026' */
 const fmtPeriodo = (p) => { if (!p) return ''; const [a, m] = p.split('-'); return `${MESES[Number(m) - 1]} ${a}`; };
+const hoyISO = () => { const d = new Date(); return `${d.getFullYear()}-${dos(d.getMonth() + 1)}-${dos(d.getDate())}`; };
 const idFactura = (f) => `${String(f.tipo).padStart(3, '0')}-${String(f.puntoVenta).padStart(5, '0')}-${String(f.numero).padStart(8, '0')}`;
 const letraDe = (f) => (/ ([ABCM])$/.exec(f.tipoNombre || '') || [])[1] || '';
 const fmtComprobante = (f) => `${f.tipoNombre || 'Comprobante'} ${String(f.puntoVenta).padStart(5, '0')}-${String(f.numero).padStart(8, '0')}`;
@@ -389,6 +390,7 @@ function textoDeFactura(f) {
   return normalizar([
     c?.nombre, c?.razonSocial, c?.grupo, f.receptor?.razonSocial, f.receptor?.doc, f.clinica, f.categoria, fmtPeriodo(f.periodo),
     f.numero, String(f.numero).padStart(8, '0'), fmtComprobante(f), fmtFecha(f.fecha), ...(f.items || []).map((i) => i.descripcion),
+    f.cobrada ? `cobrada ${f.cobrada.medio}` : 'pendiente',
     f.anulada ? `anulada ${f.anulada.motivo} nota de credito ${f.anulada.notaCredito} ${Number(f.anulada.notaCredito.split('-')[1])}` : '',
   ].join(' '));
 }
@@ -400,6 +402,9 @@ function facturasFiltradas() {
   return estado.facturas.filter((f) => {
     if (est === 'vigentes' && f.anulada) return false;
     if (est === 'anuladas' && !f.anulada) return false;
+    if (est === 'cobradas' && (!f.cobrada || f.anulada)) return false;
+    if (est === 'pendientes' && !pendiente(f)) return false;
+    if (est === 'vencidas' && !(pendiente(f) && colorVencimiento(f) === 'rojo')) return false;
     if (cat && f.categoria !== cat) return false;
     if (grupo === '-' ? grupoDe(f) : grupo && grupoDe(f) !== grupo) return false;
     if (cli === '-' ? f.clienteId : cli && f.clienteId !== cli) return false;
@@ -410,29 +415,80 @@ function facturasFiltradas() {
   }).sort((a, b) => (b.fecha || '').localeCompare(a.fecha || '') || b.numero - a.numero);
 }
 
+// ---- Vencimiento y cobro
+const PLAZO = 35; // días corridos desde la emisión
+const DIAS_VERDE = 28; // 0–28 verde · 29–35 amarillo · 36+ rojo
+const diaUTC = (iso) => { const [a, m, d] = iso.split('-').map(Number); return Date.UTC(a, m - 1, d); };
+const diasEntre = (desde, hasta) => Math.round((diaUTC(hasta) - diaUTC(desde)) / 86400000);
+const sumarDias = (iso, n) => new Date(diaUTC(iso) + n * 86400000).toISOString().slice(0, 10);
+const vencimientoDe = (f) => (f.fecha ? sumarDias(f.fecha, PLAZO) : null);
+const pendiente = (f) => !f.anulada && !f.cobrada;
+/** Color del vencimiento según los días desde la emisión (solo mientras está pendiente de cobro). */
+function colorVencimiento(f) {
+  if (!pendiente(f) || !f.fecha) return '';
+  const d = diasEntre(f.fecha, hoyISO());
+  return d <= DIAS_VERDE ? 'verde' : d <= PLAZO ? 'amarillo' : 'rojo';
+}
+/** Celda "Pago": días antes/después del vencimiento; verde si se cobró dentro de los 35 días, rojo si no. */
+function celdaPago(f) {
+  if (!f.cobrada || f.anulada) return '<td></td>';
+  const respecto = diasEntre(vencimientoDe(f), f.cobrada.fecha); // negativo = antes del vencimiento
+  const enTermino = diasEntre(f.fecha, f.cobrada.fecha) <= PLAZO;
+  const n = Math.abs(respecto);
+  const texto = respecto === 0 ? 'el día del vencimiento' : `${n} ${n === 1 ? 'día' : 'días'} ${respecto < 0 ? 'antes' : 'después'}`;
+  return `<td class="celda-pago ${enTermino ? 'en-termino' : 'tarde'}"><strong>${esc(texto)}</strong><small>${esc(fmtFecha(f.cobrada.fecha))} · ${esc(f.cobrada.medio)}</small></td>`;
+}
+const seleccion = new Set(); // ids tildados para cobrar juntos
+
 function dibujarFacturas() {
   const lista = facturasFiltradas();
   const total = lista.reduce((s, f) => s + (f.anulada ? 0 : f.total || 0), 0);
+  const porCobrar = lista.reduce((s, f) => s + (pendiente(f) ? f.total || 0 : 0), 0);
   const anuladas = lista.filter((f) => f.anulada).length;
   $('lista-resumen').textContent = estado.facturas.length
-    ? `${lista.length} de ${estado.facturas.length} ${estado.facturas.length === 1 ? 'factura' : 'facturas'} · total ${pesos(total)}`
+    ? `${lista.length} de ${estado.facturas.length} ${estado.facturas.length === 1 ? 'factura' : 'facturas'} · total ${pesos(total)} · pendiente de cobro ${pesos(porCobrar)}`
       + (anuladas ? ` (${anuladas} ${anuladas === 1 ? 'anulada no suma' : 'anuladas no suman'})` : '')
     : 'Todavía no cargaste facturas: andá a «Cargar».';
+  // La selección solo guarda pendientes que existen.
+  [...seleccion].forEach((id) => { const f = estado.facturas.find((x) => x.id === id); if (!f || !pendiente(f)) seleccion.delete(id); });
   $('tabla-facturas').tBodies[0].innerHTML = lista.map((f) => {
     const c = clientePorId(f.clienteId);
     const a = f.anulada;
-    return `<tr data-id="${esc(f.id)}" class="clic ${a ? 'anulada' : ''}">
+    const venc = vencimientoDe(f);
+    return `<tr data-id="${esc(f.id)}" class="clic ${a ? 'anulada' : ''} ${seleccion.has(f.id) ? 'tildada' : ''}">
+      <td class="celda-tilde">${pendiente(f) ? `<input type="checkbox" data-tilde ${seleccion.has(f.id) ? 'checked' : ''} aria-label="Tildar">` : ''}</td>
       <td>${esc(fmtFecha(f.fecha))}</td>
       <td>${esc(fmtComprobante(f))}</td>
       <td>${c ? `<strong>${esc(c.nombre)}</strong>` : '<span class="alerta-txt">sin cliente</span>'}<small>${esc(f.clinica || f.receptor?.razonSocial || '')}</small></td>
       <td>${esc(grupoDe(f))}</td>
       <td><span class="chip ${esc((f.categoria || '').split(' ')[0].toLowerCase())}">${esc(f.categoria || '—')}</span>${f.periodo ? `<small>${esc(fmtPeriodo(f.periodo))}</small>` : ''}</td>
       <td class="num"><span class="importe">${esc(pesos(f.total))}</span>${a ? `<small>NC ${esc(a.notaCredito)}</small>` : ''}</td>
+      <td class="celda-venc ${colorVencimiento(f)}">${esc(fmtFecha(venc))}${pendiente(f) && venc ? `<small>${esc(textoDias(f))}</small>` : ''}</td>
+      ${celdaPago(f)}
       <td class="celda-anular">${a
     ? `<span class="marca mal" title="${esc(a.motivo)} · ${esc(fmtFecha(a.fecha))}">ANULADA</span><small>${esc(a.motivo)}</small>`
-    : '<button class="btn chico peligro" data-anular type="button">Anular</button>'}</td>
+    : f.cobrada ? '<span class="marca bien">COBRADA</span>'
+      : '<button class="btn chico" data-cobrar type="button">Cobrada</button> <button class="btn chico peligro" data-anular type="button">Anular</button>'}</td>
     </tr>`;
   }).join('');
+  const visibles = lista.filter(pendiente);
+  $('tilde-todas').checked = visibles.length > 0 && visibles.every((f) => seleccion.has(f.id));
+  $('tilde-todas').disabled = !visibles.length;
+  dibujarSeleccion();
+}
+/** "faltan 12 días" / "vence hoy" / "vencida hace 3 días" */
+function textoDias(f) {
+  const d = diasEntre(hoyISO(), vencimientoDe(f));
+  if (d === 0) return 'vence hoy';
+  return d > 0 ? `faltan ${d} ${d === 1 ? 'día' : 'días'}` : `vencida hace ${-d} ${d === -1 ? 'día' : 'días'}`;
+}
+function dibujarSeleccion() {
+  const sel = estado.facturas.filter((f) => seleccion.has(f.id));
+  $('barra-seleccion').hidden = !sel.length;
+  const total = sel.reduce((s, f) => s + (f.total || 0), 0);
+  const clientes = new Set(sel.map((f) => clientePorId(f.clienteId)?.nombre || f.receptor?.razonSocial));
+  $('sel-texto').textContent = `${sel.length} ${sel.length === 1 ? 'factura tildada' : 'facturas tildadas'} · ${pesos(total)}`
+    + (clientes.size > 1 ? ` · ${clientes.size} clientes distintos` : '');
 }
 ['f-buscar', 'f-categoria', 'f-grupo', 'f-cliente', 'f-estado', 'f-desde', 'f-hasta'].forEach((id) => $(id).addEventListener('input', dibujarFacturas));
 $('f-limpiar').addEventListener('click', () => {
@@ -443,14 +499,79 @@ $('tabla-facturas').addEventListener('click', (e) => {
   const tr = e.target.closest('tr[data-id]');
   if (!tr) return;
   const f = estado.facturas.find((x) => x.id === tr.dataset.id);
-  if (e.target.closest('[data-anular]')) abrirAnular(f);
+  if (e.target.closest('[data-tilde]')) {
+    if (e.target.checked) seleccion.add(f.id); else seleccion.delete(f.id);
+    tr.classList.toggle('tildada', e.target.checked);
+    const visibles = facturasFiltradas().filter(pendiente);
+    $('tilde-todas').checked = visibles.every((x) => seleccion.has(x.id));
+    dibujarSeleccion();
+  } else if (e.target.closest('.celda-tilde')) {
+    // un clic al lado de la casilla no abre la factura
+  } else if (e.target.closest('[data-cobrar]')) abrirCobrar([f]);
+  else if (e.target.closest('[data-anular]')) abrirAnular(f);
   else abrirFactura(f);
+});
+$('tilde-todas').addEventListener('change', (e) => {
+  facturasFiltradas().filter(pendiente).forEach((f) => { if (e.target.checked) seleccion.add(f.id); else seleccion.delete(f.id); });
+  dibujarFacturas();
+});
+$('btn-sel-quitar').addEventListener('click', () => { seleccion.clear(); dibujarFacturas(); });
+$('btn-sel-cobrar').addEventListener('click', () => abrirCobrar(estado.facturas.filter((f) => seleccion.has(f.id))));
+
+// ---- Cobrar: medio y fecha de pago, para una o varias facturas a la vez
+const fcob = $('form-cobrar');
+let cobrando = [];
+function abrirCobrar(facturas) {
+  cobrando = facturas.filter(pendiente);
+  if (!cobrando.length) return;
+  fcob.reset();
+  const n = cobrando.length;
+  const total = cobrando.reduce((s, f) => s + (f.total || 0), 0);
+  $('cobrar-titulo').textContent = n === 1 ? `Cobrada: ${fmtComprobante(cobrando[0])}` : `Marcar ${n} facturas como cobradas`;
+  $('cobrar-datos').textContent = n === 1
+    ? `${fmtFecha(cobrando[0].fecha)} · ${clientePorId(cobrando[0].clienteId)?.nombre || cobrando[0].receptor?.razonSocial || ''} · ${pesos(total)}`
+    : `${cobrando.map((f) => 'Nº ' + f.numero).join(', ')} · total ${pesos(total)}`;
+  $('btn-cobrar-ok').textContent = n === 1 ? 'Marcar como cobrada' : `Marcar ${n} como cobradas`;
+  fcob.fecha.value = hoyISO();
+  $('cobrar-error').hidden = true;
+  $('dlg-cobrar').showModal();
+  fcob.medio.focus();
+}
+fcob.addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const error = (m) => { $('cobrar-error').textContent = m; $('cobrar-error').hidden = false; };
+  const medio = fcob.medio.value.trim();
+  const fecha = fcob.fecha.value;
+  if (!medio) return error('Elegí o escribí el medio de pago.');
+  if (!fecha) return error('Poné la fecha de pago.');
+  const antes = cobrando.filter((f) => f.fecha && fecha < f.fecha);
+  if (antes.length && !confirm(`La fecha de pago es anterior a la emisión de ${antes.length === 1 ? 'la factura' : antes.length + ' facturas'}. ¿Seguir igual?`)) return;
+  const boton = $('btn-cobrar-ok');
+  boton.disabled = true;
+  let n = 0;
+  try {
+    for (const f of cobrando) {
+      const nueva = { ...f, cobrada: { medio, fecha, en: new Date().toISOString() } };
+      await datos.guardarEn('facturas', nueva);
+      estado.facturas[estado.facturas.indexOf(f)] = nueva;
+      seleccion.delete(f.id);
+      n++;
+    }
+    $('dlg-cobrar').close();
+    aviso(n === 1 ? `${fmtComprobante(cobrando[0])} cobrada.` : `${n} facturas marcadas como cobradas.`);
+  } catch (err) {
+    console.error(err);
+    error(`Se guardaron ${n} de ${cobrando.length}. Revisá la conexión y probá de nuevo.`);
+    cobrando = cobrando.slice(n);
+  } finally {
+    boton.disabled = false;
+    dibujarTodo();
+  }
 });
 
 // ---- Anular: motivo + Nº de la Nota de Crédito (la factura queda en la lista, marcada, y no suma en los totales)
 const fa = $('form-anular');
 let facturaAnulando = null;
-const hoyISO = () => `${hoy.getFullYear()}-${dos(hoy.getMonth() + 1)}-${dos(hoy.getDate())}`;
 function abrirAnular(f) {
   facturaAnulando = f;
   fa.reset();
@@ -505,6 +626,8 @@ function abrirFactura(f) {
       <div><span>Condición de venta</span>${esc(f.condicionVenta || '')}</div>
       <div><span>CAE</span>${esc(f.cae || '')}<small>vence ${esc(fmtFecha(f.vtoCae))}</small></div>
     </div>
+    ${f.cobrada && !f.anulada ? `<div class="fac-cobrada"><strong>COBRADA</strong> el ${esc(fmtFecha(f.cobrada.fecha))} · ${esc(f.cobrada.medio)}
+      · vencía el ${esc(fmtFecha(vencimientoDe(f)))} <button type="button" class="enlace" id="btn-descobrar">deshacer el cobro</button></div>` : ''}
     ${f.anulada ? `<div class="fac-anulada"><strong>ANULADA</strong> con la Nota de Crédito ${esc(f.anulada.notaCredito)} el ${esc(fmtFecha(f.anulada.fecha))}.
       <br>Motivo: ${esc(f.anulada.motivo)} <button type="button" class="enlace" id="btn-desanular">deshacer la anulación</button></div>` : ''}
     <div class="fac-editar">
@@ -521,6 +644,19 @@ function abrirFactura(f) {
   $('dlg-factura').showModal();
 }
 $('fac-cuerpo').addEventListener('click', async (e) => {
+  if (e.target.id === 'btn-descobrar') {
+    const f = facturaAbierta;
+    if (!confirm(`¿Deshacer el cobro de la ${fmtComprobante(f)}? Vuelve a quedar pendiente.`)) return;
+    const { cobrada, ...nueva } = f;
+    try {
+      await datos.guardarEn('facturas', nueva);
+      estado.facturas[estado.facturas.indexOf(f)] = nueva;
+      $('dlg-factura').close();
+      dibujarTodo();
+      aviso('Cobro deshecho.');
+    } catch (err) { console.error(err); aviso('No se pudo guardar. Revisá la conexión.'); }
+    return;
+  }
   if (e.target.id !== 'btn-desanular') return;
   const f = facturaAbierta;
   if (!confirm(`¿Deshacer la anulación de la ${fmtComprobante(f)}? Vuelve a sumar en los totales.`)) return;
