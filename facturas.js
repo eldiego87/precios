@@ -4,6 +4,7 @@
 import * as datos from './datos.js';
 import { normalizar, pesos } from './calculo.js';
 import { CONDICIONES_IVA, fmtCuit, limpiarGrupo, gruposDe, opcionesGrupo } from './clientes.js';
+import { iniciarAnalisis, dibujarAnalisis } from './analisis.js';
 
 const $ = (id) => document.getElementById(id);
 const esc = (t) => String(t ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -26,6 +27,7 @@ const estado = {
   clientes: [],
   facturas: [], // guardadas
   lote: [], // filas de la carga en curso
+  config: {}, // usuarios/{uid}: config compartida con precios (acá: monotributo)
 };
 
 // ---------------------------------------------------------------- inicio
@@ -43,9 +45,14 @@ if (!datos.configurado()) {
     if (!usuario) { mostrarMensaje('Iniciá sesión para ver tus facturas.', true); return; }
     mostrarMensaje('Cargando…');
     try {
-      const [clientes, facturas] = await Promise.all([datos.cargarColeccion('clientes'), datos.cargarColeccion('facturas')]);
+      const [clientes, facturas, config] = await Promise.all([datos.cargarColeccion('clientes'), datos.cargarColeccion('facturas'), datos.cargarConfig()]);
       estado.clientes = clientes;
       estado.facturas = facturas;
+      estado.config = config || {};
+      iniciarAnalisis({
+        get facturas() { return estado.facturas; }, get clientes() { return estado.clientes; }, config: estado.config,
+        guardarConfig: datos.guardarConfig, clientePorId, abrirFactura,
+      });
       $('usuario-email').textContent = usuario.email;
       $('pantalla-mensaje').hidden = true;
       $('app').hidden = false;
@@ -75,6 +82,7 @@ function dibujarTodo() {
   dibujarFiltros();
   dibujarFacturas();
   dibujarClientes();
+  dibujarAnalisis();
 }
 
 // ---------------------------------------------------------------- pestañas

@@ -140,6 +140,22 @@ ahora (la chica que factura podría sumarse después: habría que darle acceso a
 - Columna **Pago** (vacía hasta cobrar): "N días antes/después del vencimiento"; letras verdes si se cobró a los
   0–35 días de la emisión, rojas desde 36. Filtro de estado: pendientes de cobro, vencidas sin cobrar, cobradas,
   no anuladas, anuladas. Resumen: total y pendiente de cobro.
+- **Análisis** (pestaña, `analisis.js`, 10/12/2026; inspirado en un tablero de Gemini que Diego mostró):
+  filtros arriba (período con atajos o meses elegidos, grupo, cliente, agrupar **por clínica / razón social (CUIT) /
+  grupo**, contar por **mes de emisión / mes del servicio** = `periodo` de los abonos). Anuladas nunca suman.
+  - **Conceptos por ítem** (no por factura): "mantenimiento preventivo" en el texto = Mantenimiento preventivo;
+    si no, unidad "otras unidades" = Trabajos especiales; "unidades" = Repuestos e insumos (`conceptoDeItem`).
+  - Tarjetas: total (+ % vs período anterior del mismo largo) y los 3 conceptos con %. Columnas apiladas por mes
+    y barras horizontales por clínica/razón social/grupo (hover con tooltip; "Ver tabla" con los números).
+    Colores: categóricos 1–3 de la paleta validada del skill dataviz (azul/naranja/aqua, claro y oscuro).
+  - **Cobranzas** (lo pendiente HOY, no depende del período): tramos Vencido / 0–7 / 8–15 / 16–35 días con
+    colores de estado + ícono + texto; tabla "Quién debe" (clic abre la factura más vieja).
+  - **Monotributo** (todas las facturas): desde la última recategorización (1/1 o 1/7) y últimos 12 meses vs
+    **tope** que carga Diego (config `monotributo: { tope, categoria }` en usuarios/{uid}); barra con % usado.
+  - **Puntaje de pago** (facturas del período): por factura 100 si se cobró ≤ 28 días, −2 por día desde el 29
+    (35 = 86, ≥ 78 = 0); vencidas sin cobrar cuentan con los días que van; promedio por fila. Excelente ≥ 90,
+    Bueno ≥ 75, Regular ≥ 50, Malo. Columnas: días promedio, pagadas en término, vencidas sin cobrar.
+- Excel del análisis: Diego dijo que por ahora no hace falta.
 - Pendiente / ideas: más filtros y búsquedas (pedido para después), marcar cotización "Facturada" al cargar, acceso
   para la chica, TXT para avisar facturas sin PDF.
 
@@ -195,7 +211,7 @@ Importador: descarta filas "caca*", unifica proveedores por mayúsculas/espacios
 (Firefox es snap: guardar capturas en el home, no en /tmp). `_prueba/index.html` se genera desde `index.html`
 (import map + base href): regenerarlo si cambia el HTML. Para frenar el servidor: `kill` por PID
 (no `pkill -f` con la ruta: mata al propio shell).
-Facturas: `_prueba/facturas.html?paso=tipo|cargar|cargar-pocos|crear|creado|meses|revisado|guardado|lista|lista-buscar|lista-imde|lista-extras|detalle|anular|anulada|anulada-filtro|anulada-detalle|cobro|cobro-tildadas|cobro-dialogo|cobro-hecho|cobro-vencidas|cobro-detalle|clientes|cliente-editar|vacio&pdf=1`
+Facturas: `_prueba/facturas.html?paso=tipo|cargar|cargar-pocos|crear|creado|meses|revisado|guardado|lista|lista-buscar|lista-imde|lista-extras|detalle|anular|anulada|anulada-filtro|anulada-detalle|cobro|cobro-tildadas|cobro-dialogo|cobro-hecho|cobro-vencidas|cobro-detalle|cobro-an|cobro-an-razon|cobro-an-grupo|cobro-an-servicio|cobro-an-tope|clientes|cliente-editar|vacio&pdf=1`
 (`&pdf=1` alarga la demora de la captura a 18 s). Usa los PDF reales copiados en `_prueba/facturas/` (+ `lista.json`)
 y clientes de ejemplo sembrados en el stub. Los pasos `cobro*` siembran las 15 facturas de `salida.json` con fechas
 variadas (el stub de login espera `window.__semilla`). `_prueba/leer.html` lee todos y manda el resultado a `_prueba/salida.json`.

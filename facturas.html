@@ -23,6 +23,7 @@
       <nav class="pestanas" role="tablist">
         <button class="pestana activa" data-pestana="cargar" role="tab">Cargar</button>
         <button class="pestana" data-pestana="lista" role="tab">Facturas <span id="cuenta-facturas" class="cuenta"></span></button>
+        <button class="pestana" data-pestana="analisis" role="tab">Análisis</button>
         <button class="pestana" data-pestana="clientes" role="tab">Clientes <span id="cuenta-clientes" class="cuenta"></span></button>
       </nav>
       <span class="espacio"></span>
@@ -105,6 +106,66 @@
           <tbody></tbody>
         </table>
       </div>
+    </section>
+
+    <!-- ============ ANÁLISIS ============ -->
+    <section id="pes-analisis" class="pagina analisis" hidden>
+      <div class="filtros-f">
+        <select id="an-periodo" aria-label="Período"></select>
+        <span id="an-meses" class="rango" hidden>de <input id="an-desde" type="month"> a <input id="an-hasta" type="month"></span>
+        <select id="an-grupo" aria-label="Grupo"></select>
+        <select id="an-cliente" aria-label="Cliente"></select>
+        <span class="segmentado" role="group" aria-label="Agrupar por">
+          <button type="button" data-an-agrupar="clinica">Por clínica</button><button type="button" data-an-agrupar="razon">Por razón social</button><button type="button" data-an-agrupar="grupo">Por grupo</button>
+        </span>
+        <span class="segmentado" role="group" aria-label="Mes que cuenta">
+          <button type="button" data-an-base="emision" title="Cada factura cuenta en el mes en que se emitió">Mes de emisión</button><button type="button" data-an-base="servicio" title="Los abonos cuentan en el mes del servicio (el que elegiste al cargarlos)">Mes del servicio</button>
+        </span>
+      </div>
+
+      <h2 class="an-h2">Facturado · <span id="an-titulo-periodo"></span></h2>
+      <div id="an-tarjetas" class="tarjetas-an"></div>
+
+      <div class="caja-an">
+        <div class="caja-titulo"><h3>Facturado por mes</h3>
+          <span class="leyenda-an"><span><i class="muestra s1"></i>Mantenimiento preventivo</span><span><i class="muestra s2"></i>Trabajos especiales</span><span><i class="muestra s3"></i>Repuestos e insumos</span></span></div>
+        <div id="an-meses-grafico"></div>
+        <p id="an-meses-nota" class="nota"></p>
+        <details class="ver-tabla"><summary>Ver tabla</summary><div id="an-meses-tabla" class="tabla-envoltura"></div></details>
+      </div>
+
+      <div class="caja-an">
+        <div class="caja-titulo"><h3 id="an-filas-titulo">Facturado por clínica</h3>
+          <span class="leyenda-an"><span><i class="muestra s1"></i>Mantenimiento preventivo</span><span><i class="muestra s2"></i>Trabajos especiales</span><span><i class="muestra s3"></i>Repuestos e insumos</span></span></div>
+        <div id="an-filas-grafico" class="filas-h"></div>
+        <details class="ver-tabla"><summary>Ver tabla</summary><div id="an-filas-tabla" class="tabla-envoltura"></div></details>
+      </div>
+
+      <div class="caja-an">
+        <div class="caja-titulo"><h3>Cobranzas</h3><span id="an-cobro-total" class="nota"></span></div>
+        <p class="nota">Lo pendiente hoy, del grupo o cliente elegido (no depende del período). Cada factura vence a los 35 días de emitida.</p>
+        <div id="an-tramos" class="tramos"></div>
+        <h4>Quién debe</h4>
+        <div id="an-quien" class="tabla-envoltura"></div>
+      </div>
+
+      <div class="caja-an">
+        <div class="caja-titulo"><h3>Monotributo</h3><span class="nota">Todas las facturas cargadas, sin filtros (anuladas no suman)</span></div>
+        <div id="an-mono" class="tarjetas-an mono"></div>
+        <form id="an-tope-form" class="tope-form" hidden>
+          <label>Categoría <input id="an-categoria" autocomplete="off" placeholder="ej. D" size="4"></label>
+          <label>Tope anual de ingresos de tu categoría ($) <input id="an-tope" inputmode="decimal" autocomplete="off" placeholder="ej. 32.000.000"></label>
+          <button class="btn primario" type="submit">Guardar tope</button>
+          <span class="nota">Lo encontrás en la tabla de categorías de ARCA. Cambia en cada actualización: acordate de corregirlo.</span>
+        </form>
+      </div>
+
+      <div class="caja-an">
+        <div class="caja-titulo"><h3>Puntaje de pago</h3></div>
+        <p class="nota">Facturas emitidas en el período. Cada una vale 100 si se cobró hasta los 28 días; desde el día 29 resta 2 puntos por día (35 días = 86 · 78 días o más = 0). Las vencidas sin cobrar cuentan con los días que van; las que todavía no vencen no cuentan.</p>
+        <div id="an-puntajes" class="tabla-envoltura"></div>
+      </div>
+      <div id="an-tip" class="tip-an" hidden></div>
     </section>
 
     <!-- ============ CLIENTES ============ -->
