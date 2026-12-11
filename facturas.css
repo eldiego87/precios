@@ -257,7 +257,7 @@ select, .filtros-f input, .rango input {
 .grupo-f .tabla-ab th:nth-child(1) { width: 20%; } .grupo-f .tabla-ab th:nth-child(2) { width: 12%; } .grupo-f .tabla-ab th:nth-child(3) { width: 13%; }
 .grupo-f .tabla-ab th:nth-child(4) { width: 18%; } .grupo-f .tabla-ab th:nth-child(5) { width: auto; } .grupo-f .tabla-ab th:nth-child(6) { width: 13%; }
 .tabla-ab { table-layout: fixed; }
-.enlace.fuerte { font-weight: 700; color: var(--texto); text-decoration: none; padding: 0; }
+.enlace.fuerte { text-align: left; font-weight: 700; color: var(--texto); text-decoration: none; padding: 0; }
 .grupo-f h3 { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 .grupo-controlar { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; font-weight: 400; color: var(--suave); }
 .grupo-controlar select { font-size: 13px; padding: 2px 4px; }
@@ -270,3 +270,7 @@ select, .filtros-f input, .rango input {
 .moneda-monto select { flex: none; width: auto; }
 .moneda-monto input { flex: 1; min-width: 0; }
 .dialogo.chico { max-width: 440px; }
+.inflacion-ab .tabla-f { table-layout: auto; }
+.inflacion-ab .tabla-f th, .inflacion-ab .tabla-f td { width: auto !important; vertical-align: top; }
+.inflacion-ab > p { margin: 0 0 8px; }
+.inflacion-ab .estado-ab { white-space: normal; }

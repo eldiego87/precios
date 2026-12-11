@@ -150,6 +150,13 @@ ahora (la chica que factura podría sumarse después: habría que darle acceso a
   (meses viejos siempre rojo). "No facturable" (motivo) lo apaga; se deshace. **Nefro Argentina viene atrasado** (factura de a
   dos meses, una factura por mes, se pone al día en marzo 2027): se usa "Controlar todo el grupo desde" (feb 2027).
   Número en la pestaña (rojo/amarillo). "Tienen facturas de ABONO pero no están marcados" → Marcar (precio de la última).
+- **Ajuste por inflación** (en Abonos, 11/12/2026): inflación mensual INDEC de `api.argentinadatos.com/v1/finanzas/indices/inflacion`
+  (CORS ok; se guarda 1 día en localStorage). Precio puesto en el mes M → inflación de M+1 … último publicado (viene con
+  ~1 mes de atraso). "Debería costar" = precio en pesos de entonces × inflación; se compara con la última factura de abono.
+  En pesos, el precio vigente **se actualiza solo** con las facturas (`precioVigente`): si la última factura de abono tiene otro
+  monto que la ficha, vale ese monto desde el mes de la primera factura con ese monto. En U$S: pesos de entonces =
+  U$S × dólar del día (el que cargó Diego, o el oficial de argentinadatos `/v1/cotizaciones/dolares/oficial/AAAA/MM/DD`,
+  marcado "aprox."); muestra también cuánto subió en pesos.
 - **Notas de Crédito por PDF** (11/12/2026): se cargan igual que las facturas (sin tipo/período; `esNC`, tipo 3/8/13/53).
   El PDF dice a qué factura corresponde ("Fac. C: 00003-00000217" → `asociados [{tipo, puntoVenta, numero}]`,
   `comprobantesAsociados()` en leer-factura.js; probado con la NC real Nº 4 de San Camilo). Al guardar, `aplicarNotasCredito()`:
