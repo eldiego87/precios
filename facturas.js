@@ -5,6 +5,7 @@ import * as datos from './datos.js';
 import { normalizar, pesos } from './calculo.js';
 import { CONDICIONES_IVA, fmtCuit, limpiarGrupo, gruposDe, opcionesGrupo } from './clientes.js';
 import { iniciarAnalisis, dibujarAnalisis } from './analisis.js';
+import { excelLista, csvLista, excelTodo } from './exportar.js';
 
 const $ = (id) => document.getElementById(id);
 const esc = (t) => String(t ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -855,3 +856,25 @@ function aviso(texto) {
   clearTimeout(temporizadorAviso);
   temporizadorAviso = setTimeout(() => { el.hidden = true; }, 3500);
 }
+
+// ---------------------------------------------------------------- exportar
+/** Lo que exportar.js necesita saber de cada factura y no está en el documento. */
+const ayudaExportar = {
+  cliente: (f) => clientePorId(f.clienteId),
+  grupo: (f) => grupoDe(f),
+  vencimiento: (f) => vencimientoDe(f),
+  nc: (f) => f.anulada?.notaCredito || '',
+  estado: (f) => (f.anulada ? 'ANULADA' : f.cobrada ? 'COBRADA' : colorVencimiento(f) === 'rojo' ? 'VENCIDA' : 'PENDIENTE'),
+  diasCobro: (f) => (f.cobrada && !f.anulada ? diasEntre(f.fecha, f.cobrada.fecha) : null),
+};
+async function exportar(fn, ...args) {
+  try { await fn(...args, ayudaExportar); } catch (e) { console.error(e); aviso('No se pudo exportar: ' + (e?.message || e)); }
+}
+$('btn-excel').addEventListener('click', () => exportar(excelLista, facturasFiltradas()));
+$('btn-csv').addEventListener('click', () => exportar(csvLista, facturasFiltradas()));
+$('btn-respaldo').addEventListener('click', async () => {
+  document.querySelector('.menu').open = false;
+  let cotizaciones = [];
+  try { cotizaciones = await datos.cargarColeccion('cotizaciones'); } catch (e) { console.error(e); }
+  exportar(excelTodo, { facturas: estado.facturas, clientes: estado.clientes, cotizaciones });
+});

@@ -32,6 +32,7 @@
         <summary class="btn icono" aria-label="Menú">⋯</summary>
         <div class="menu-lista">
           <span id="usuario-email" class="menu-info"></span>
+          <button id="btn-respaldo">⬇ Descargar todo (Excel: facturas, clientes y cotizaciones)</button>
           <button id="btn-salir">Cerrar sesión</button>
         </div>
       </details>
@@ -92,6 +93,9 @@
         <label class="rango">Desde <input id="f-desde" type="date"></label>
         <label class="rango">Hasta <input id="f-hasta" type="date"></label>
         <button id="f-limpiar" class="enlace" type="button">limpiar</button>
+        <span class="espacio"></span>
+        <button id="btn-excel" class="btn chico" type="button" title="Descargar lo que se ve en la lista (con los filtros puestos)">⬇ Excel</button>
+        <button id="btn-csv" class="btn chico" type="button" title="Lo mismo en CSV (separado por ;)">⬇ CSV</button>
       </div>
       <p id="lista-resumen" class="resumen"></p>
       <p id="lista-faltan" class="aviso-faltan" hidden></p>

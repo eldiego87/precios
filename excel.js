@@ -4,7 +4,7 @@ import { num, precioSinIva, precioFinal } from './calculo.js';
 const URL_SHEETJS = 'https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js';
 let cargando = null;
 
-function cargarSheetJS() {
+export function cargarSheetJS() {
   if (window.XLSX) return Promise.resolve(window.XLSX);
   cargando ??= new Promise((ok, mal) => {
     const s = document.createElement('script');

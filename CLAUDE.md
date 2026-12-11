@@ -26,6 +26,7 @@ Descartado: embeber ARCA en un iframe (la política de mismo origen impide compl
 | `excel.js` | Importa la planilla de Diego / exporta copia. SheetJS 0.18.5 de cdnjs, carga diferida. |
 | `facturas.html`, `facturas.js`, `facturas.css` | Página aparte "Facturas": carga de PDF de ARCA, lista con filtros, clientes por grupo. |
 | `leer-factura.js` | Lee el PDF de un comprobante de ARCA (pdf.js 5.4.394 de cdnjs, carga diferida). `interpretar()` es pura. |
+| `exportar.js` | Facturas → Excel/CSV (SheetJS de `excel.js`): lista filtrada y respaldo completo. |
 | `clientes.js` | Compartido precios/facturas: `CONDICIONES_IVA`, `fmtCuit`, grupos (`limpiarGrupo`, `gruposDe`, `opcionesGrupo`). |
 | `firestore.rules` | Diego las pega a mano en la consola. Lista de emails permitidos dentro. |
 | `firebase-config.js` | Config pública; `null` = muestra "falta configurar". |
@@ -158,7 +159,9 @@ ahora (la chica que factura podría sumarse después: habría que darle acceso a
   - **Puntaje de pago** (facturas del período): por factura 100 si se cobró ≤ 28 días, −2 por día desde el 29
     (35 = 86, ≥ 78 = 0); vencidas sin cobrar cuentan con los días que van; promedio por fila. Excelente ≥ 90,
     Bueno ≥ 75, Regular ≥ 50, Malo. Columnas: días promedio, pagadas en término, vencidas sin cobrar.
-- Excel del análisis: Diego dijo que por ahora no hace falta.
+- **Exportar** (11/12/2026): en la lista, "⬇ Excel" (hojas Facturas + Items de lo filtrado) y "⬇ CSV" (`;`, coma decimal,
+  fechas dd/mm/aaaa, BOM: para Excel en castellano). Menú ⋯ → "Descargar todo": facturas, ítems, clientes y cotizaciones.
+  Fechas como fecha real de Excel (mediodía local). Conceptos por factura con `porConcepto` de analisis.js.
 - Pendiente / ideas: más filtros y búsquedas (pedido para después), marcar cotización "Facturada" al cargar, acceso
   para la chica, TXT para avisar facturas sin PDF.
 
@@ -214,7 +217,7 @@ Importador: descarta filas "caca*", unifica proveedores por mayúsculas/espacios
 (Firefox es snap: guardar capturas en el home, no en /tmp). `_prueba/index.html` se genera desde `index.html`
 (import map + base href): regenerarlo si cambia el HTML. Para frenar el servidor: `kill` por PID
 (no `pkill -f` con la ruta: mata al propio shell).
-Facturas: `_prueba/facturas.html?paso=tipo|cargar|cargar-pocos|crear|creado|meses|revisado|guardado|lista|lista-buscar|lista-imde|lista-extras|detalle|anular|anulada|anulada-filtro|anulada-detalle|cobro|cobro-tildadas|cobro-dialogo|cobro-hecho|cobro-vencidas|cobro-detalle|cobro-faltan|cobro-an|cobro-an-razon|cobro-an-grupo|cobro-an-servicio|cobro-an-tope|clientes|cliente-editar|vacio&pdf=1`
-(`&pdf=1` alarga la demora de la captura a 18 s). Usa los PDF reales copiados en `_prueba/facturas/` (+ `lista.json`)
+Facturas: `_prueba/facturas.html?paso=tipo|cargar|cargar-pocos|crear|creado|meses|revisado|guardado|lista|lista-buscar|lista-imde|lista-extras|detalle|anular|anulada|anulada-filtro|anulada-detalle|cobro|cobro-tildadas|cobro-dialogo|cobro-hecho|cobro-vencidas|cobro-detalle|cobro-faltan|cobro-an|cobro-an-razon|cobro-an-grupo|cobro-an-servicio|cobro-an-tope|exportar|clientes|cliente-editar|vacio&pdf=1`
+(`exportar` manda las descargas a `_prueba/salida-<archivo>` vía POST `/salida/<nombre>`.) (`&pdf=1` alarga la demora de la captura a 18 s). Usa los PDF reales copiados en `_prueba/facturas/` (+ `lista.json`)
 y clientes de ejemplo sembrados en el stub. Los pasos `cobro*` siembran las 15 facturas de `salida.json` con fechas
 variadas (el stub de login espera `window.__semilla`). `_prueba/leer.html` lee todos y manda el resultado a `_prueba/salida.json`.

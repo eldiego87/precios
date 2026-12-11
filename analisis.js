@@ -34,7 +34,7 @@ export function conceptoDeItem(item) {
   return /otras/.test(normalizar(item.unidad)) ? 'trab' : 'rep';
 }
 /** { mant, trab, rep } de una factura (la suma da su total). */
-function porConcepto(f) {
+export function porConcepto(f) {
   const r = { mant: 0, trab: 0, rep: 0 };
   (f.items || []).forEach((i) => { if (i.subtotal) r[conceptoDeItem(i)] += i.subtotal; });
   const suma = r.mant + r.trab + r.rep;
