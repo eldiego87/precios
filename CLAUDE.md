@@ -140,6 +140,9 @@ ahora (la chica que factura podría sumarse después: habría que darle acceso a
 - Columna **Pago** (vacía hasta cobrar): "N días antes/después del vencimiento"; letras verdes si se cobró a los
   0–35 días de la emisión, rojas desde 36. Filtro de estado: pendientes de cobro, vencidas sin cobrar, cobradas,
   no anuladas, anuladas. Resumen: total y pendiente de cobro.
+- **Facturas faltantes** (pedido de Diego 11/12/2026): por tipo + punto de venta, los números salteados entre la primera
+  y la última cargadas (`faltantes()`). Aviso amarillo arriba de la lista con todos, y en la lista "cruda" (sin buscar
+  ni filtros, salvo fechas) una fila "Falta Factura C 00003-…" debajo de la factura que sigue al hueco. Las NC tienen su propia numeración.
 - **Análisis** (pestaña, `analisis.js`, 10/12/2026; inspirado en un tablero de Gemini que Diego mostró):
   filtros arriba (período con atajos o meses elegidos, grupo, cliente, agrupar **por clínica / razón social (CUIT) /
   grupo**, contar por **mes de emisión / mes del servicio** = `periodo` de los abonos). Anuladas nunca suman.
@@ -211,7 +214,7 @@ Importador: descarta filas "caca*", unifica proveedores por mayúsculas/espacios
 (Firefox es snap: guardar capturas en el home, no en /tmp). `_prueba/index.html` se genera desde `index.html`
 (import map + base href): regenerarlo si cambia el HTML. Para frenar el servidor: `kill` por PID
 (no `pkill -f` con la ruta: mata al propio shell).
-Facturas: `_prueba/facturas.html?paso=tipo|cargar|cargar-pocos|crear|creado|meses|revisado|guardado|lista|lista-buscar|lista-imde|lista-extras|detalle|anular|anulada|anulada-filtro|anulada-detalle|cobro|cobro-tildadas|cobro-dialogo|cobro-hecho|cobro-vencidas|cobro-detalle|cobro-an|cobro-an-razon|cobro-an-grupo|cobro-an-servicio|cobro-an-tope|clientes|cliente-editar|vacio&pdf=1`
+Facturas: `_prueba/facturas.html?paso=tipo|cargar|cargar-pocos|crear|creado|meses|revisado|guardado|lista|lista-buscar|lista-imde|lista-extras|detalle|anular|anulada|anulada-filtro|anulada-detalle|cobro|cobro-tildadas|cobro-dialogo|cobro-hecho|cobro-vencidas|cobro-detalle|cobro-faltan|cobro-an|cobro-an-razon|cobro-an-grupo|cobro-an-servicio|cobro-an-tope|clientes|cliente-editar|vacio&pdf=1`
 (`&pdf=1` alarga la demora de la captura a 18 s). Usa los PDF reales copiados en `_prueba/facturas/` (+ `lista.json`)
 y clientes de ejemplo sembrados en el stub. Los pasos `cobro*` siembran las 15 facturas de `salida.json` con fechas
 variadas (el stub de login espera `window.__semilla`). `_prueba/leer.html` lee todos y manda el resultado a `_prueba/salida.json`.

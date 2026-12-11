@@ -77,6 +77,10 @@ select, .filtros-f input, .rango input {
 .rango { display: flex; align-items: center; gap: 6px; font-size: 13px; color: var(--suave); }
 .resumen { margin: 0; }
 
+.aviso-faltan { margin: 0; padding: 8px 12px; border: 1px solid var(--favorito); border-radius: 10px; background: color-mix(in srgb, var(--favorito) 12%, transparent); font-size: 14px; }
+.tabla-f tr.fila-falta td { background: color-mix(in srgb, var(--favorito) 12%, transparent); color: var(--favorito); font-weight: 600; font-size: 13px; padding-top: 6px; padding-bottom: 6px; }
+.tabla-f tr.fila-falta td small { display: inline; font-weight: 400; margin-left: 6px; }
+.ic-falta { display: inline-grid; place-items: center; width: 16px; height: 16px; border-radius: 50%; background: var(--favorito); color: #fff; font-size: 11px; margin-right: 4px; }
 .tabla-f tr.anulada td { color: var(--suave); }
 .tabla-f tr.anulada .importe { text-decoration: line-through; }
 .celda-anular { text-align: right; width: 1%; white-space: nowrap; }

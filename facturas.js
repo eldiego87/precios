@@ -448,6 +448,33 @@ function celdaPago(f) {
 }
 const seleccion = new Set(); // ids tildados para cobrar juntos
 
+/** Números salteados: por tipo + punto de venta, entre la primera y la última cargadas.
+ *  Devuelve Map id-de-factura → { desde, hasta } (lo que falta justo antes de esa factura). */
+function faltantes() {
+  const series = new Map();
+  for (const f of estado.facturas) {
+    if (!f.numero) continue;
+    const k = `${f.tipo}-${f.puntoVenta}`;
+    if (!series.has(k)) series.set(k, []);
+    series.get(k).push(f);
+  }
+  const huecos = new Map();
+  for (const fs of series.values()) {
+    fs.sort((a, b) => a.numero - b.numero);
+    for (let i = 1; i < fs.length; i++) {
+      if (fs[i].numero - fs[i - 1].numero > 1) huecos.set(fs[i].id, { desde: fs[i - 1].numero + 1, hasta: fs[i].numero - 1, f: fs[i] });
+    }
+  }
+  return huecos;
+}
+const textoHueco = (h) => {
+  const n = (x) => String(x).padStart(8, '0');
+  const pv = String(h.f.puntoVenta).padStart(5, '0');
+  const cant = h.hasta - h.desde + 1;
+  return cant === 1 ? `Falta ${h.f.tipoNombre || 'Comprobante'} ${pv}-${n(h.desde)}`
+    : `Faltan ${cant}: ${h.f.tipoNombre || 'Comprobante'} ${pv}-${n(h.desde)} a ${n(h.hasta)}`;
+};
+
 function dibujarFacturas() {
   const lista = facturasFiltradas();
   const total = lista.reduce((s, f) => s + (f.anulada ? 0 : f.total || 0), 0);
@@ -457,6 +484,14 @@ function dibujarFacturas() {
     ? `${lista.length} de ${estado.facturas.length} ${estado.facturas.length === 1 ? 'factura' : 'facturas'} · total ${pesos(total)} · pendiente de cobro ${pesos(porCobrar)}`
       + (anuladas ? ` (${anuladas} ${anuladas === 1 ? 'anulada no suma' : 'anuladas no suman'})` : '')
     : 'Todavía no cargaste facturas: andá a «Cargar».';
+  const huecos = faltantes();
+  const cantFaltan = [...huecos.values()].reduce((s, h) => s + h.hasta - h.desde + 1, 0);
+  $('lista-faltan').hidden = !cantFaltan;
+  $('lista-faltan').textContent = cantFaltan
+    ? `⚠ ${cantFaltan === 1 ? 'Falta 1 factura' : `Faltan ${cantFaltan} facturas`} en la numeración: ${[...huecos.values()].map(textoHueco).join(' · ')}`
+    : '';
+  // Las filas de aviso van en la lista "cruda" (sin filtros que achiquen la lista, salvo fechas).
+  const cruda = !$('f-buscar').value.trim() && !$('f-categoria').value && !$('f-grupo').value && !$('f-cliente').value && !$('f-estado').value;
   // La selección solo guarda pendientes que existen.
   [...seleccion].forEach((id) => { const f = estado.facturas.find((x) => x.id === id); if (!f || !pendiente(f)) seleccion.delete(id); });
   $('tabla-facturas').tBodies[0].innerHTML = lista.map((f) => {
@@ -477,7 +512,7 @@ function dibujarFacturas() {
     ? `<span class="marca mal" title="${esc(a.motivo)} · ${esc(fmtFecha(a.fecha))}">ANULADA</span><small>${esc(a.motivo)}</small>`
     : f.cobrada ? '<span class="marca bien">COBRADA</span>'
       : '<button class="btn chico" data-cobrar type="button">Cobrada</button> <button class="btn chico peligro" data-anular type="button">Anular</button>'}</td>
-    </tr>`;
+    </tr>${cruda && huecos.has(f.id) ? `<tr class="fila-falta"><td></td><td colspan="9"><b class="ic-falta" aria-hidden="true">!</b> ${esc(textoHueco(huecos.get(f.id)))} <small>número salteado: no está cargada</small></td></tr>` : ''}`;
   }).join('');
   const visibles = lista.filter(pendiente);
   $('tilde-todas').checked = visibles.length > 0 && visibles.every((f) => seleccion.has(f.id));
