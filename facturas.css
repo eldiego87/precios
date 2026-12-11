@@ -274,3 +274,5 @@ select, .filtros-f input, .rango input {
 .inflacion-ab .tabla-f th, .inflacion-ab .tabla-f td { width: auto !important; vertical-align: top; }
 .inflacion-ab > p { margin: 0 0 8px; }
 .inflacion-ab .estado-ab { white-space: normal; }
+.mono-nota { grid-column: 1 / -1; margin: 0; }
+.mono .tarjeta-an small + small { margin-top: 4px; }

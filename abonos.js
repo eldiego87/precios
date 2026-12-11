@@ -1,7 +1,7 @@
 // Pestaña "Abonos" de Facturas: qué abonos mensuales falta facturar.
 // Pedido de Diego (11/12/2026): del 1 al 10 de cada mes se avisa (amarillo) lo que falta facturar del mes anterior;
 // desde el 11 lo que sigue sin facturar queda en rojo, salvo que se marque "Mes no facturable" (la clínica no trabajó).
-// Cada cliente tiene "controlar desde": los meses anteriores no se controlan (Nefro Argentina viene atrasado hasta 2027).
+// Cada cliente tiene "controlar desde": los meses anteriores no se controlan (sirve para clientes que vienen atrasados).
 //
 // Datos en el cliente: abono = { activo, moneda: 'ARS'|'USD', monto, desde: 'AAAA-MM-DD', cotizacion,
 //                                controlarDesde: 'AAAA-MM', noFacturables: { 'AAAA-MM': motivo } }

@@ -294,27 +294,42 @@ function dibujarMonotributo() {
   if (m) { $('an-tope').value = paraCampo(m.tope); $('an-categoria').value = m.categoria || ''; }
   const hoy = new Date();
   const a = hoy.getFullYear();
+  // Recategorizaciones: enero (cuenta enero a diciembre del año anterior) y julio (julio a junio).
+  // Hoy se acumula para la próxima: de enero a junio → julio; de julio a diciembre → enero del año que viene.
   const enSegundo = hoy.getMonth() >= 6;
-  const semDesde = enSegundo ? `${a}-07-01` : `${a}-01-01`;
-  const semHasta = enSegundo ? `${a}-12-31` : `${a}-06-30`;
+  const perDesde = enSegundo ? `${a}-01-01` : `${a - 1}-07-01`;
+  const perHasta = enSegundo ? `${a}-12-31` : `${a}-06-30`;
+  const proxima = enSegundo ? `enero ${a + 1}` : `julio ${a}`;
+  const perTexto = enSegundo ? `enero a diciembre ${a}` : `julio ${a - 1} a junio ${a}`;
   const desde12 = (() => { const d = new Date(a, hoy.getMonth() - 11, 1); return `${d.getFullYear()}-${dos(d.getMonth() + 1)}-01`; })();
   const vig = ctx.facturas.filter((f) => vigente(f) && f.fecha);
-  const sem = vig.filter((f) => f.fecha >= semDesde && f.fecha <= semHasta).reduce((s, f) => s + (neto(f)), 0);
-  const doce = vig.filter((f) => f.fecha >= desde12 && f.fecha <= hoyISO()).reduce((s, f) => s + (neto(f)), 0);
-  const proxima = enSegundo ? `enero ${a + 1}` : `julio ${a}`;
-  const uso = m ? doce / m.tope : 0;
+  const suma = (d, h) => vig.filter((f) => f.fecha >= d && f.fecha <= h).reduce((t, f) => t + neto(f), 0);
+  const per = suma(perDesde, hoyISO());
+  const doce = suma(desde12, hoyISO());
+  // Proyección al cierre del período: promedio de los últimos 3 meses completos × meses que faltan (con el actual).
+  const mesHoy = `${a}-${dos(hoy.getMonth() + 1)}`;
+  const tres = [1, 2, 3].map((k) => { const d = new Date(a, hoy.getMonth() - k, 1); return `${d.getFullYear()}-${dos(d.getMonth() + 1)}`; });
+  const promedio = tres.reduce((t, m) => t + vig.filter((f) => f.fecha.slice(0, 7) === m).reduce((x, f) => x + neto(f), 0), 0) / 3;
+  const faltanMeses = (Number(perHasta.slice(5, 7)) - hoy.getMonth() - 1) + 1; // incluye el mes actual
+  const delMes = vig.filter((f) => f.fecha.slice(0, 7) === mesHoy).reduce((x, f) => x + neto(f), 0);
+  const proyeccion = per + Math.max(0, promedio * faltanMeses - delMes);
+  const uso = m ? per / m.tope : 0;
+  const usoProy = m ? proyeccion / m.tope : 0;
   const estado = !m ? '' : uso >= 1 ? 'critico' : uso >= 0.85 ? 'serio' : uso >= 0.7 ? 'atencion' : 'bien';
+  if (!m && !$('an-tope').value) { $('an-categoria').value = 'D'; $('an-tope').value = '30.628.651,43'; }
   $('an-mono').innerHTML = `
-    <div class="tarjeta-an"><span>Desde la última recategorización</span><strong>${esc(pesos(sem))}</strong>
-      <small>${enSegundo ? 'julio' : 'enero'} a hoy · próxima recategorización: ${proxima}</small></div>
+    <div class="tarjeta-an"><span>Para la recategorización de ${proxima}</span><strong>${esc(pesos(per))}</strong>
+      <small>cuenta ${perTexto} (hasta hoy) · como la pantalla de ARCA: facturas menos notas de crédito</small>
+      <small>a este ritmo cerrás el período en <strong>${esc(pesos(proyeccion))}</strong> (promedio de los últimos 3 meses)</small></div>
     <div class="tarjeta-an"><span>Últimos 12 meses</span><strong>${esc(pesos(doce))}</strong>
-      <small>${esc(fmtFecha(desde12))} a hoy · es lo que ARCA compara con el tope</small></div>
+      <small>${esc(fmtFecha(desde12))} a hoy · sirve para ver si en algún momento pasás el tope máximo</small></div>
     ${m ? `<div class="tope ${estado}">
       <div class="tope-texto"><span>Tope ${m.categoria ? 'categoría ' + esc(m.categoria) : 'de tu categoría'}: <strong>${esc(pesos(m.tope))}</strong>
         <button type="button" class="enlace" data-tope-editar>cambiar</button></span>
-        <span><b class="ic-estado">${uso >= 1 ? '!' : uso >= 0.7 ? '◑' : '✓'}</b><strong>${(uso * 100).toLocaleString('es-AR', { maximumFractionDigits: 1 })} %</strong> usado · ${uso >= 1 ? `te pasaste ${esc(pesos(doce - m.tope))}` : `te quedan ${esc(pesos(m.tope - doce))}`}</span></div>
-      <div class="tope-pista"><div class="tope-barra" style="width:${Math.min(uso, 1) * 100}%" data-tip="${esc(pesos(doce))}|últimos 12 meses · ${esc(pct(doce, m.tope))} del tope"></div></div>
-    </div>` : ''}`;
+        <span><b class="ic-estado">${uso >= 1 ? '!' : uso >= 0.7 ? '◑' : '✓'}</b><strong>${(uso * 100).toLocaleString('es-AR', { maximumFractionDigits: 1 })} %</strong> usado · ${uso >= 1 ? `te pasaste ${esc(pesos(per - m.tope))}: en ${proxima} te toca subir de categoría` : `te quedan ${esc(pesos(m.tope - per))}`}${uso < 1 && usoProy >= 1 ? ` · <strong>a este ritmo te pasás</strong> (${esc(pesos(proyeccion))})` : ''}</span></div>
+      <div class="tope-pista"><div class="tope-barra" style="width:${Math.min(uso, 1) * 100}%" data-tip="${esc(pesos(per))}|${perTexto} · ${esc(pct(per, m.tope))} del tope"></div></div>
+    </div>` : ''}
+    <p class="nota mono-nota">Solo suma las facturas cargadas acá: para que coincida con ARCA tienen que estar todas las del período. Los topes se actualizan dos veces por año: revisalo en ARCA y corregilo con «cambiar».</p>`;
   $('an-mono').querySelector('[data-tope-editar]')?.addEventListener('click', () => { $('an-tope-form').hidden = false; $('an-tope').focus(); });
 }
 

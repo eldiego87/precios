@@ -147,7 +147,7 @@ ahora (la chica que factura podría sumarse después: habría que darle acceso a
   noFacturables { 'AAAA-MM': motivo } }` (ficha del cliente en Facturas; precios conserva el campo al guardar).
   Se controla el **mes anterior** al actual y los anteriores desde `controlarDesde`: facturado = factura ABONO del cliente
   con ese `periodo` (no anulada, no NC). Del 1 al 10 lo que falta = amarillo "por facturar"; desde el 11 = rojo "sin facturar"
-  (meses viejos siempre rojo). "No facturable" (motivo) lo apaga; se deshace. **Nefro Argentina viene atrasado** (factura de a
+  (meses viejos siempre rojo). "No facturable" (motivo) lo apaga; se deshace. **Un grupo viene atrasado** (factura de a
   dos meses, una factura por mes, se pone al día en marzo 2027): se usa "Controlar todo el grupo desde" (feb 2027).
   Número en la pestaña (rojo/amarillo). "Tienen facturas de ABONO pero no están marcados" → Marcar (precio de la última).
 - **Ajuste por inflación** (en Abonos, 11/12/2026): inflación mensual INDEC de `api.argentinadatos.com/v1/finanzas/indices/inflacion`
@@ -159,7 +159,7 @@ ahora (la chica que factura podría sumarse después: habría que darle acceso a
   marcado "aprox."); muestra también cuánto subió en pesos.
 - **Notas de Crédito por PDF** (11/12/2026): se cargan igual que las facturas (sin tipo/período; `esNC`, tipo 3/8/13/53).
   El PDF dice a qué factura corresponde ("Fac. C: 00003-00000217" → `asociados [{tipo, puntoVenta, numero}]`,
-  `comprobantesAsociados()` en leer-factura.js; probado con la NC real Nº 4 de San Camilo). Al guardar, `aplicarNotasCredito()`:
+  `comprobantesAsociados()` en leer-factura.js; probado con una NC real). Al guardar, `aplicarNotasCredito()`:
   si la NC cubre el total de lo que nombra → la factura queda `anulada` (motivo = texto de la NC, `nc: id`); si es por menos
   → `creditos [{nc, notaCredito, importe, fecha}]`. Si la factura todavía no está cargada, se aplica cuando se carga (corre
   en cada Guardar). Borrar la NC deshace lo que hizo. Las NC **nunca suman**: `neto(f)` (analisis.js) = 0 si anulada o NC,
@@ -178,8 +178,10 @@ ahora (la chica que factura podría sumarse después: habría que darle acceso a
     Colores: categóricos 1–3 de la paleta validada del skill dataviz (azul/naranja/aqua, claro y oscuro).
   - **Cobranzas** (lo pendiente HOY, no depende del período): tramos Vencido / 0–7 / 8–15 / 16–35 días con
     colores de estado + ícono + texto; tabla "Quién debe" (clic abre la factura más vieja).
-  - **Monotributo** (todas las facturas): desde la última recategorización (1/1 o 1/7) y últimos 12 meses vs
-    **tope** que carga Diego (config `monotributo: { tope, categoria }` en usuarios/{uid}); barra con % usado.
+  - **Monotributo** (todas las facturas; 11/12/2026 corregido para contar como ARCA): para la próxima recategorización
+    (enero → cuenta enero–diciembre del año; julio → julio–junio), facturas − NC (`neto`), proyección al cierre (promedio de
+    los últimos 3 meses), y últimos 12 meses. Tope en config `monotributo: { tope, categoria }`; si no hay, el formulario
+    viene con lo que mostraba ARCA el 10/12/2026: **categoría D, tope $ 30.628.651,43** (próxima recategorización: enero 2027). Los topes cambian 2 veces por año.
   - **Puntaje de pago** (facturas del período): por factura 100 si se cobró ≤ 28 días, −2 por día desde el 29
     (35 = 86, ≥ 78 = 0); vencidas sin cobrar cuentan con los días que van; promedio por fila. Excelente ≥ 90,
     Bueno ≥ 75, Regular ≥ 50, Malo. Columnas: días promedio, pagadas en término, vencidas sin cobrar.
@@ -244,5 +246,5 @@ Importador: descarta filas "caca*", unifica proveedores por mayúsculas/espacios
 Facturas: `_prueba/facturas.html?paso=tipo|cargar|cargar-pocos|crear|creado|meses|revisado|guardado|lista|lista-buscar|lista-imde|lista-extras|detalle|anular|anulada|anulada-filtro|anulada-detalle|cobro|cobro-tildadas|cobro-dialogo|cobro-hecho|cobro-vencidas|cobro-detalle|cobro-faltan|cobro-an|cobro-an-razon|cobro-an-grupo|cobro-an-servicio|cobro-an-tope|exportar|nc-cargar|nc-guardado|nc-anula-cargar|nc-anula|nc-anula-detalle|nc-parcial|nc-borrada|nc-anula-borrada|abonos|abonos-nofact|abonos-nofact-hecho|abonos-ficha|abonos-marcar|abonos-grupo|clientes|cliente-editar|vacio&pdf=1`
 (`exportar` manda las descargas a `_prueba/salida-<archivo>` vía POST `/salida/<nombre>`.) (`&pdf=1` alarga la demora de la captura a 18 s). Usa los PDF reales copiados en `_prueba/facturas/` (+ `lista.json`)
 y clientes de ejemplo sembrados en el stub. Los `nc*` cargan la NC real de `_prueba/nc/` (con `anula`/`parcial` siembran una
-factura 217 de San Camilo de $ 478.880 / $ 600.000). `_prueba/leer-nc.html` lee la NC → `_prueba/salida-nc.json`. Los pasos `cobro*` siembran las 15 facturas de `salida.json` con fechas
+factura 217 del cliente de la NC, por el total o por más). `_prueba/leer-nc.html` lee la NC → `_prueba/salida-nc.json`. Los pasos `cobro*` siembran las 15 facturas de `salida.json` con fechas
 variadas (el stub de login espera `window.__semilla`). `_prueba/leer.html` lee todos y manda el resultado a `_prueba/salida.json`.
