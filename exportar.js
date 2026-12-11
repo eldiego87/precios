@@ -1,6 +1,6 @@
 // Facturas → Excel / CSV (SheetJS, el mismo que usa la lista de precios; se carga solo al exportar).
 import { cargarSheetJS } from './excel.js';
-import { porConcepto, CONCEPTOS } from './analisis.js';
+import { porConcepto, CONCEPTOS, esNC } from './analisis.js';
 
 const dos = (n) => String(n).padStart(2, '0');
 const hoy = () => { const d = new Date(); return `${d.getFullYear()}-${dos(d.getMonth() + 1)}-${dos(d.getDate())}`; };
@@ -15,7 +15,7 @@ const nroCbte = (f) => `${String(f.puntoVenta).padStart(5, '0')}-${String(f.nume
  */
 function filaFactura(f, h) {
   const c = h.cliente(f);
-  const conc = f.esNC ? { mant: 0, trab: 0, rep: 0 } : porConcepto(f);
+  const conc = esNC(f) ? { mant: 0, trab: 0, rep: 0 } : porConcepto(f);
   return {
     Fecha: fecha(f.fecha),
     Comprobante: f.tipoNombre || '',
@@ -27,10 +27,10 @@ function filaFactura(f, h) {
     Grupo: h.grupo(f),
     Tipo: f.categoria || '',
     Período: f.periodo || '',
-    Total: r2(f.total),
+    Total: esNC(f) ? -r2(f.total) : r2(f.total), // NC en negativo: sumar la columna da lo mismo que ARCA (facturas − NC)
     ...Object.fromEntries(CONCEPTOS.map((k) => [k.nombre, r2(conc[k.id])])),
     'Nota de crédito': h.nc(f),
-    Vencimiento: f.esNC ? '' : fecha(h.vencimiento(f)),
+    Vencimiento: esNC(f) ? '' : fecha(h.vencimiento(f)),
     Estado: h.estado(f),
     'Fecha de cobro': fecha(f.cobrada?.fecha),
     'Medio de pago': f.cobrada?.medio || '',

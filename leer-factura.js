@@ -111,7 +111,8 @@ export function interpretar(paginas) {
       condicionIva: condiciones[1] || null,
       domicilio,
     },
-    condicionVenta: busca(/Condici[óo]n de venta:\s*(.+)$/m),
+    condicionVenta: busca(/Condici[óo]n de venta:\s*(.+?)\s*(?:\b(?:Fac|ND|NC)\.?\s*[ABCM]\s*:.*)?$/m),
+    asociados: comprobantesAsociados(texto),
     periodoDesde: aISO(busca(/Per[íi]odo Facturado Desde:\s*(\d{2}\/\d{2}\/\d{4})/)),
     periodoHasta: aISO(busca(/Hasta:\s*(\d{2}\/\d{2}\/\d{4})/)),
     vtoPago: aISO(busca(/Vto\. para el pago:\s*(\d{2}\/\d{2}\/\d{4})/i)),
@@ -133,6 +134,21 @@ export function interpretar(paginas) {
   if (!factura.items.length) factura.avisos.push('No se encontraron ítems.');
   else if (Math.abs(suma - factura.total) > 0.01) factura.avisos.push(`La suma de los ítems ($ ${suma}) no da el total ($ ${factura.total}).`);
   return factura;
+}
+
+const TIPO_ASOCIADO = { Fac: { A: 1, B: 6, C: 11, M: 51 }, ND: { A: 2, B: 7, C: 12, M: 52 }, NC: { A: 3, B: 8, C: 13, M: 53 } };
+/**
+ * Comprobantes asociados (las Notas de Crédito/Débito dicen a qué factura corresponden): "Fac. C: 00003-00000217".
+ * Devuelve [{ tipo, puntoVenta, numero }].
+ */
+export function comprobantesAsociados(texto) {
+  const out = [];
+  for (const m of texto.matchAll(/\b(Fac|ND|NC)\.?\s*([ABCM])\s*:\s*((?:\d{1,5}\s*-\s*\d{1,8}[\s,;y-]*)+)/g)) {
+    for (const n of m[3].matchAll(/(\d{1,5})\s*-\s*(\d{1,8})/g)) {
+      out.push({ tipo: TIPO_ASOCIADO[m[1]][m[2]], puntoVenta: Number(n[1]), numero: Number(n[2]) });
+    }
+  }
+  return out;
 }
 
 /** Tabla de ítems de una página: entre el encabezado ("Producto / Servicio … Subtotal") y "Subtotal: $". */

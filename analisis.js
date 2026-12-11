@@ -39,8 +39,16 @@ export function porConcepto(f) {
   (f.items || []).forEach((i) => { if (i.subtotal) r[conceptoDeItem(i)] += i.subtotal; });
   const suma = r.mant + r.trab + r.rep;
   if (Math.abs(suma - (f.total || 0)) > 0.01) r.trab += (f.total || 0) - suma; // por si no cierra, la diferencia va a trabajos
+  // Notas de crédito parciales: los conceptos bajan en proporción.
+  const n = neto(f);
+  if (f.total && Math.abs(n - f.total) > 0.005) { const k = n / f.total; r.mant *= k; r.trab *= k; r.rep *= k; }
   return r;
 }
+
+/** Notas de crédito (A, B, C, M): no suman nunca; su efecto se aplica a la factura que nombran. */
+export const esNC = (f) => [3, 8, 13, 53].includes(Number(f.tipo));
+/** Lo que vale una factura en los totales: 0 si está anulada o es NC; el total menos las NC parciales si las tiene. */
+export const neto = (f) => (f.anulada || esNC(f) ? 0 : (f.total || 0) - (f.creditos || []).reduce((s, c) => s + (c.importe || 0), 0));
 
 // ---------------------------------------------------------------- estado de la pestaña
 let ctx = null; // { facturas, clientes, config, guardarConfig, clientePorId, abrirFactura }
@@ -76,7 +84,7 @@ function rango() {
   }
 }
 
-const vigente = (f) => !f.anulada;
+const vigente = (f) => !f.anulada && !esNC(f);
 const grupoDe = (f) => limpiarGrupo(ctx.clientePorId(f.clienteId)?.grupo);
 /** Grupo y cliente elegidos arriba (no el período). */
 function delAlcance(f) {
@@ -168,7 +176,7 @@ export function dibujarAnalisis() {
 
 function sumar(lista) {
   const t = { total: 0, mant: 0, trab: 0, rep: 0, n: lista.length };
-  lista.forEach((f) => { const c = porConcepto(f); t.mant += c.mant; t.trab += c.trab; t.rep += c.rep; t.total += f.total || 0; });
+  lista.forEach((f) => { const c = porConcepto(f); t.mant += c.mant; t.trab += c.trab; t.rep += c.rep; t.total += neto(f); });
   return t;
 }
 
@@ -195,7 +203,7 @@ function dibujarMeses(lista, meses) {
   const porMes = new Map(meses.map((m) => [m, { mant: 0, trab: 0, rep: 0, total: 0, n: 0 }]));
   lista.forEach((f) => {
     const x = porMes.get(mesDe(f)); if (!x) return;
-    const c = porConcepto(f); x.mant += c.mant; x.trab += c.trab; x.rep += c.rep; x.total += f.total || 0; x.n++;
+    const c = porConcepto(f); x.mant += c.mant; x.trab += c.trab; x.rep += c.rep; x.total += neto(f); x.n++;
   });
   const max = Math.max(...[...porMes.values()].map((x) => x.total), 1);
   const promedio = [...porMes.values()].reduce((s, x) => s + x.total, 0) / (meses.length || 1);
@@ -223,7 +231,7 @@ function dibujarFilas(lista) {
   lista.forEach((f) => {
     const [k, nombre] = claveFila(f);
     const x = filas.get(k) || { nombre, mant: 0, trab: 0, rep: 0, total: 0, n: 0 };
-    const c = porConcepto(f); x.mant += c.mant; x.trab += c.trab; x.rep += c.rep; x.total += f.total || 0; x.n++;
+    const c = porConcepto(f); x.mant += c.mant; x.trab += c.trab; x.rep += c.rep; x.total += neto(f); x.n++;
     filas.set(k, x);
   });
   const orden = [...filas.values()].sort((a, b) => b.total - a.total);
@@ -255,8 +263,8 @@ function tramoDe(f) {
 function dibujarCobranzas(enAlcance) {
   const pend = enAlcance.filter((f) => !f.cobrada && f.fecha);
   const tot = Object.fromEntries(TRAMOS.map((t) => [t.id, { monto: 0, n: 0 }]));
-  pend.forEach((f) => { const t = tot[tramoDe(f)]; t.monto += f.total || 0; t.n++; });
-  const total = pend.reduce((s, f) => s + (f.total || 0), 0);
+  pend.forEach((f) => { const t = tot[tramoDe(f)]; t.monto += neto(f); t.n++; });
+  const total = pend.reduce((s, f) => s + (neto(f)), 0);
   const viejas = pend.filter((f) => diasEntre(f.fecha, hoyISO()) > PLAZO + 30);
   $('an-cobro-total').textContent = `${pesos(total)} pendiente de cobro · ${pend.length} ${pend.length === 1 ? 'factura' : 'facturas'}`;
   $('an-tramos').innerHTML = TRAMOS.map((t) => `<div class="tramo ${t.estado}"><span><b class="ic-estado">${t.icono}</b>${t.nombre}</span>
@@ -266,8 +274,8 @@ function dibujarCobranzas(enAlcance) {
   pend.forEach((f) => {
     const [k, nombre] = claveFila(f);
     const x = filas.get(k) || { nombre, total: 0, vencido: 0, n: 0, vieja: null };
-    x.total += f.total || 0; x.n++;
-    if (tramoDe(f) === 'vencido') x.vencido += f.total || 0;
+    x.total += neto(f); x.n++;
+    if (tramoDe(f) === 'vencido') x.vencido += neto(f);
     if (!x.vieja || f.fecha < x.vieja.fecha) x.vieja = f;
     filas.set(k, x);
   });
@@ -291,8 +299,8 @@ function dibujarMonotributo() {
   const semHasta = enSegundo ? `${a}-12-31` : `${a}-06-30`;
   const desde12 = (() => { const d = new Date(a, hoy.getMonth() - 11, 1); return `${d.getFullYear()}-${dos(d.getMonth() + 1)}-01`; })();
   const vig = ctx.facturas.filter((f) => vigente(f) && f.fecha);
-  const sem = vig.filter((f) => f.fecha >= semDesde && f.fecha <= semHasta).reduce((s, f) => s + (f.total || 0), 0);
-  const doce = vig.filter((f) => f.fecha >= desde12 && f.fecha <= hoyISO()).reduce((s, f) => s + (f.total || 0), 0);
+  const sem = vig.filter((f) => f.fecha >= semDesde && f.fecha <= semHasta).reduce((s, f) => s + (neto(f)), 0);
+  const doce = vig.filter((f) => f.fecha >= desde12 && f.fecha <= hoyISO()).reduce((s, f) => s + (neto(f)), 0);
   const proxima = enSegundo ? `enero ${a + 1}` : `julio ${a}`;
   const uso = m ? doce / m.tope : 0;
   const estado = !m ? '' : uso >= 1 ? 'critico' : uso >= 0.85 ? 'serio' : uso >= 0.7 ? 'atencion' : 'bien';

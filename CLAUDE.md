@@ -141,6 +141,14 @@ ahora (la chica que factura podría sumarse después: habría que darle acceso a
 - Columna **Pago** (vacía hasta cobrar): "N días antes/después del vencimiento"; letras verdes si se cobró a los
   0–35 días de la emisión, rojas desde 36. Filtro de estado: pendientes de cobro, vencidas sin cobrar, cobradas,
   no anuladas, anuladas. Resumen: total y pendiente de cobro.
+- **Notas de Crédito por PDF** (11/12/2026): se cargan igual que las facturas (sin tipo/período; `esNC`, tipo 3/8/13/53).
+  El PDF dice a qué factura corresponde ("Fac. C: 00003-00000217" → `asociados [{tipo, puntoVenta, numero}]`,
+  `comprobantesAsociados()` en leer-factura.js; probado con la NC real Nº 4 de San Camilo). Al guardar, `aplicarNotasCredito()`:
+  si la NC cubre el total de lo que nombra → la factura queda `anulada` (motivo = texto de la NC, `nc: id`); si es por menos
+  → `creditos [{nc, notaCredito, importe, fecha}]`. Si la factura todavía no está cargada, se aplica cuando se carga (corre
+  en cada Guardar). Borrar la NC deshace lo que hizo. Las NC **nunca suman**: `neto(f)` (analisis.js) = 0 si anulada o NC,
+  si no total − créditos; usar `neto` en toda suma. En la lista: fila rojiza "− $" + qué hace; filtro "Notas de crédito".
+  En el Excel las NC van en negativo (sumar la columna = facturas − NC, como ARCA).
 - **Facturas faltantes** (pedido de Diego 11/12/2026): por tipo + punto de venta, los números salteados entre la primera
   y la última cargadas (`faltantes()`). Aviso amarillo arriba de la lista con todos, y en la lista "cruda" (sin buscar
   ni filtros, salvo fechas) una fila "Falta Factura C 00003-…" debajo de la factura que sigue al hueco. Las NC tienen su propia numeración.
@@ -217,7 +225,8 @@ Importador: descarta filas "caca*", unifica proveedores por mayúsculas/espacios
 (Firefox es snap: guardar capturas en el home, no en /tmp). `_prueba/index.html` se genera desde `index.html`
 (import map + base href): regenerarlo si cambia el HTML. Para frenar el servidor: `kill` por PID
 (no `pkill -f` con la ruta: mata al propio shell).
-Facturas: `_prueba/facturas.html?paso=tipo|cargar|cargar-pocos|crear|creado|meses|revisado|guardado|lista|lista-buscar|lista-imde|lista-extras|detalle|anular|anulada|anulada-filtro|anulada-detalle|cobro|cobro-tildadas|cobro-dialogo|cobro-hecho|cobro-vencidas|cobro-detalle|cobro-faltan|cobro-an|cobro-an-razon|cobro-an-grupo|cobro-an-servicio|cobro-an-tope|exportar|clientes|cliente-editar|vacio&pdf=1`
+Facturas: `_prueba/facturas.html?paso=tipo|cargar|cargar-pocos|crear|creado|meses|revisado|guardado|lista|lista-buscar|lista-imde|lista-extras|detalle|anular|anulada|anulada-filtro|anulada-detalle|cobro|cobro-tildadas|cobro-dialogo|cobro-hecho|cobro-vencidas|cobro-detalle|cobro-faltan|cobro-an|cobro-an-razon|cobro-an-grupo|cobro-an-servicio|cobro-an-tope|exportar|nc-cargar|nc-guardado|nc-anula-cargar|nc-anula|nc-anula-detalle|nc-parcial|nc-borrada|nc-anula-borrada|clientes|cliente-editar|vacio&pdf=1`
 (`exportar` manda las descargas a `_prueba/salida-<archivo>` vía POST `/salida/<nombre>`.) (`&pdf=1` alarga la demora de la captura a 18 s). Usa los PDF reales copiados en `_prueba/facturas/` (+ `lista.json`)
-y clientes de ejemplo sembrados en el stub. Los pasos `cobro*` siembran las 15 facturas de `salida.json` con fechas
+y clientes de ejemplo sembrados en el stub. Los `nc*` cargan la NC real de `_prueba/nc/` (con `anula`/`parcial` siembran una
+factura 217 de San Camilo de $ 478.880 / $ 600.000). `_prueba/leer-nc.html` lee la NC → `_prueba/salida-nc.json`. Los pasos `cobro*` siembran las 15 facturas de `salida.json` con fechas
 variadas (el stub de login espera `window.__semilla`). `_prueba/leer.html` lee todos y manda el resultado a `_prueba/salida.json`.

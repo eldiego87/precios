@@ -82,6 +82,11 @@ select, .filtros-f input, .rango input {
 .tabla-f tr.fila-falta td small { display: inline; font-weight: 400; margin-left: 6px; }
 .ic-falta { display: inline-grid; place-items: center; width: 16px; height: 16px; border-radius: 50%; background: var(--favorito); color: #fff; font-size: 11px; margin-right: 4px; }
 .tabla-f tr.anulada td { color: var(--suave); }
+.chip.nc { color: var(--peligro); border-color: var(--peligro); }
+.tabla-f tr.fila-nc td { background: color-mix(in srgb, var(--peligro) 5%, transparent); }
+.celda-nc { font-size: 13px; }
+.tabla-f td small.info-txt, .info-txt { color: var(--suave); }
+.fac-nc { margin-top: 12px; border: 1px solid var(--borde, #888); border-radius: 10px; padding: 10px 14px; font-size: 14px; }
 .tabla-f tr.anulada .importe { text-decoration: line-through; }
 .celda-anular { text-align: right; width: 1%; white-space: nowrap; }
 .celda-anular small { white-space: normal; max-width: 180px; margin-left: auto; }

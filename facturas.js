@@ -4,7 +4,7 @@
 import * as datos from './datos.js';
 import { normalizar, pesos } from './calculo.js';
 import { CONDICIONES_IVA, fmtCuit, limpiarGrupo, gruposDe, opcionesGrupo } from './clientes.js';
-import { iniciarAnalisis, dibujarAnalisis } from './analisis.js';
+import { iniciarAnalisis, dibujarAnalisis, esNC, neto } from './analisis.js';
 import { excelLista, csvLista, excelTodo } from './exportar.js';
 
 const $ = (id) => document.getElementById(id);
@@ -188,8 +188,13 @@ async function agregarArchivos(archivos) {
         const f = r.factura;
         fila.factura = f;
         fila.id = idFactura(f);
-        fila.clienteId = detectarCliente(f)?.id || null;
-        fila.periodoTexto = periodoDelTexto(f);
+        if (esNC(f)) {
+          fila.categoria = null; fila.periodo = null;
+          fila.clienteId = asociadasDe(f).map((a) => a.factura?.clienteId).find(Boolean) || detectarCliente(f)?.id || null;
+        } else {
+          fila.clienteId = detectarCliente(f)?.id || null;
+          fila.periodoTexto = periodoDelTexto(f);
+        }
         fila.estado = 'ok';
       } catch (err) {
         console.warn(fila.archivo, err);
@@ -216,7 +221,13 @@ function revisarFila(fila, i) {
   const f = fila.factura;
   if (estado.lote.findIndex((x) => x.id === fila.id) !== i) out.push({ t: 'Repetida en esta carga: no se guarda.', bloquea: true, repetida: true });
   else if (estado.facturas.some((x) => x.id === fila.id)) out.push({ t: 'Ya estaba cargada: se actualiza.' });
-  if (!fila.categoria) out.push({ t: 'Elegí el tipo (arriba o acá).', bloquea: true });
+  if (esNC(f)) {
+    out.push(...efectoNC(f, estado.lote.filter((x) => x.estado === 'ok').map((x) => x.factura)).map((t) => ({ t, info: true })));
+  } else {
+    if (!fila.categoria) out.push({ t: 'Elegí el tipo (arriba o acá).', bloquea: true });
+    const nc = notasQueAnulan(f, estado.lote.filter((x) => x.estado === 'ok').map((x) => x.factura));
+    if (nc.length) out.push({ t: `La ${nc.map(fmtComprobante).join(' y la ')} la anula o descuenta.`, info: true });
+  }
   if (fila.categoria === 'ABONO' && fila.periodoTexto && fila.periodoTexto !== fila.periodo) {
     out.push({ t: `El texto dice ${fmtPeriodo(fila.periodoTexto)}.`, usarPeriodo: fila.periodoTexto });
   }
@@ -268,10 +279,10 @@ function dibujarLote() {
         ${fila.clienteId ? '' : '<button class="enlace" data-crear-cliente type="button">+ crear</button>'}</div>
         <small>${esc(f.receptor?.razonSocial || '')}${f.receptor?.doc ? ' · ' + esc(fmtCuit(f.receptor.doc)) : ''}${clinica ? ' · <em>' + esc(clinica) + '</em>' : ''}</small>
       </td>
-      <td class="celda-tipo"><select data-f="categoria">${opcionesCategoria(fila.categoria)}</select>
-        ${fila.categoria === 'ABONO' ? `<div class="periodo-fila">${selectsPeriodo(fila.periodo)}</div>` : ''}</td>
+      <td class="celda-tipo">${esNC(f) ? '<span class="chip nc">NOTA DE CRÉDITO</span>' : `<select data-f="categoria">${opcionesCategoria(fila.categoria)}</select>
+        ${fila.categoria === 'ABONO' ? `<div class="periodo-fila">${selectsPeriodo(fila.periodo)}</div>` : ''}`}</td>
       <td class="num">${esc(pesos(f.total))}<small>${f.items.length} ${f.items.length === 1 ? 'ítem' : 'ítems'}</small></td>
-      <td>${marca}${avisos.filter((a) => !a.repetida).map((a) => `<small class="${a.bloquea ? 'error' : 'alerta-txt'}">${esc(a.t)}${a.usarPeriodo ? ` <button class="enlace" data-usar-periodo="${a.usarPeriodo}" type="button">usar ${esc(fmtPeriodo(a.usarPeriodo))}</button>` : ''}</small>`).join('')}</td>
+      <td>${marca}${avisos.filter((a) => !a.repetida).map((a) => `<small class="${a.bloquea ? 'error' : a.info ? 'info-txt' : 'alerta-txt'}">${esc(a.t)}${a.usarPeriodo ? ` <button class="enlace" data-usar-periodo="${a.usarPeriodo}" type="button">usar ${esc(fmtPeriodo(a.usarPeriodo))}</button>` : ''}</small>`).join('')}</td>
       <td><button class="quitar" data-quitar title="Quitar de la carga">×</button></td>
     </tr>`;
   });
@@ -279,7 +290,7 @@ function dibujarLote() {
   const ok = filasParaGuardar();
   const leyendo = estado.lote.filter((x) => x.estado === 'leyendo').length;
   const errores = estado.lote.filter((x) => x.estado === 'error').length;
-  const total = ok.reduce((s, x) => s + (x.factura.total || 0), 0);
+  const total = ok.reduce((s, x) => s + (esNC(x.factura) ? 0 : x.factura.total || 0), 0);
   $('revisar-resumen').textContent = [
     `${ok.length} para guardar (${pesos(total)})`,
     leyendo ? `${leyendo} leyendo` : '',
@@ -290,7 +301,8 @@ function dibujarLote() {
   $('btn-usar-meses').hidden = distintos.length < 2;
   $('btn-usar-meses').textContent = `usar el mes que dice el texto en las ${distintos.length} que no coinciden`;
   $('btn-guardar').disabled = !!leyendo || !ok.length;
-  $('btn-guardar').textContent = ok.length ? `Guardar ${ok.length} ${ok.length === 1 ? 'factura' : 'facturas'}` : 'Guardar';
+  const palabra = ok.some((x) => esNC(x.factura)) ? ['comprobante', 'comprobantes'] : ['factura', 'facturas'];
+  $('btn-guardar').textContent = ok.length ? `Guardar ${ok.length} ${palabra[ok.length === 1 ? 0 : 1]}` : 'Guardar';
 }
 const filasParaGuardar = () => estado.lote.filter((x, i) => x.estado === 'ok' && !revisarFila(x, i).some((a) => a.repetida));
 
@@ -336,7 +348,7 @@ function clienteSugerido(f) {
 
 $('btn-guardar').addEventListener('click', async () => {
   const filas = filasParaGuardar();
-  const sinTipo = filas.filter((x) => !x.categoria);
+  const sinTipo = filas.filter((x) => !x.categoria && !esNC(x.factura));
   if (sinTipo.length) { errorCarga(`Falta elegir el tipo en ${sinTipo.length} ${sinTipo.length === 1 ? 'factura' : 'facturas'}.`); return; }
   const sinCliente = filas.filter((x) => !x.clienteId).length;
   if (sinCliente && !confirm(`${sinCliente} ${sinCliente === 1 ? 'factura queda' : 'facturas quedan'} sin cliente (se pueden asignar después). ¿Guardar igual?`)) return;
@@ -353,7 +365,9 @@ $('btn-guardar').addEventListener('click', async () => {
       n++;
     }
     estado.lote = [];
-    aviso(`${n} ${n === 1 ? 'factura guardada' : 'facturas guardadas'}.`);
+    const cambios = await aplicarNotasCredito();
+    aviso(`${n} ${n === 1 ? 'comprobante guardado' : 'comprobantes guardados'}.`
+      + (cambios.length ? ` Notas de crédito aplicadas: ${cambios.join(' · ')}.` : ''));
     dibujarTodo();
   } catch (err) {
     console.error(err);
@@ -373,12 +387,86 @@ function armarFactura(fila) {
     letra: letraDe(f),
     clienteId: fila.clienteId || null,
     clinica: clinicaDe(f),
-    categoria: fila.categoria,
-    periodo: fila.categoria === 'ABONO' ? fila.periodo : null,
+    ...(esNC(f) ? { esNC: true, clinica: null } : {}),
+    categoria: esNC(f) ? null : fila.categoria,
+    periodo: !esNC(f) && fila.categoria === 'ABONO' ? fila.periodo : null,
     periodoTexto: fila.periodoTexto || null,
     archivo: fila.archivo,
     cargada: new Date().toISOString(),
   };
+}
+
+// ---------------------------------------------------------------- NOTAS DE CRÉDITO
+// La NC dice a qué factura corresponde ("Fac. C: 00003-00000217" → `asociados`). Si anula el total, la factura queda
+// anulada sola; si es por menos, se descuenta (`creditos`). Si la factura todavía no está cargada, se aplica cuando se cargue.
+const idDe = (tipo, pv, nro) => idFactura({ tipo, puntoVenta: pv, numero: nro });
+const nroNC = (n) => `${String(n.puntoVenta).padStart(5, '0')}-${String(n.numero).padStart(8, '0')}`;
+/** Facturas que nombra la NC: [{ id, texto, factura (guardada o de la carga) | null }]. */
+function asociadasDe(n, enCarga = []) {
+  return (n.asociados || []).map((a) => {
+    const id = idDe(a.tipo, a.puntoVenta, a.numero);
+    const factura = estado.facturas.find((x) => x.id === id) || enCarga.find((x) => idFactura(x) === id) || null;
+    return { id, factura, texto: `${({ 1: 'Factura A', 6: 'Factura B', 11: 'Factura C', 51: 'Factura M' })[a.tipo] || 'Comprobante'} ${String(a.puntoVenta).padStart(5, '0')}-${String(a.numero).padStart(8, '0')}` };
+  });
+}
+/** Qué hace la NC: 'anula' (cubre el total de las facturas que nombra), 'descuenta' (menos) o null (no nombra ninguna). */
+function tipoEfecto(n, asociadas) {
+  if (!asociadas.length) return null;
+  const cargadas = asociadas.filter((a) => a.factura);
+  const suma = cargadas.reduce((s, a) => s + (a.factura.total || 0), 0);
+  if (cargadas.length < asociadas.length) return 'pendiente';
+  return n.total >= suma - 0.01 ? 'anula' : 'descuenta';
+}
+/** Textos para la revisión de la carga y el detalle. */
+function efectoNC(n, enCarga = []) {
+  const as = asociadasDe(n, enCarga);
+  if (!as.length) return ['No dice a qué factura corresponde: anulá la factura a mano (botón Anular).'];
+  const ef = tipoEfecto(n, as);
+  const nombres = as.map((a) => a.texto).join(' y ');
+  if (ef === 'anula') return [`Anula la ${nombres}.`];
+  if (ef === 'descuenta') return [`Descuenta ${pesos(n.total)} de la ${nombres}.`];
+  const faltan = as.filter((a) => !a.factura).map((a) => a.texto);
+  return [as.length === 1 ? `Corresponde a la ${nombres}, que todavía no está cargada: se aplica cuando la cargues.`
+    : `Corresponde a la ${nombres}. Falta cargar ${faltan.join(' y ')}: se aplica cuando estén todas.`];
+}
+/** NC (guardadas o en la carga) que nombran a esta factura. */
+function notasQueAnulan(f, enCarga = []) {
+  const id = idFactura(f);
+  return [...estado.facturas, ...enCarga].filter((n) => esNC(n) && (n.asociados || []).some((a) => idDe(a.tipo, a.puntoVenta, a.numero) === id));
+}
+/** Recorre las NC guardadas y deja cada factura nombrada anulada o con su descuento. Devuelve textos de lo que cambió. */
+async function aplicarNotasCredito() {
+  const hechos = [];
+  for (const n of estado.facturas.filter(esNC)) {
+    const as = asociadasDe(n);
+    const ef = tipoEfecto(n, as);
+    if (ef !== 'anula' && ef !== 'descuenta') continue;
+    for (const { factura: f } of as) {
+      let nueva = null;
+      if (ef === 'anula' && !f.anulada) {
+        nueva = { ...f, anulada: { motivo: n.items?.[0]?.descripcion || 'Nota de crédito', notaCredito: nroNC(n), fecha: n.fecha, en: new Date().toISOString(), nc: n.id } };
+        delete nueva.creditos;
+      } else if (ef === 'descuenta' && !(f.creditos || []).some((c) => c.nc === n.id)) {
+        nueva = { ...f, creditos: [...(f.creditos || []), { nc: n.id, notaCredito: nroNC(n), importe: n.total, fecha: n.fecha }] };
+      }
+      if (!nueva) continue;
+      await datos.guardarEn('facturas', nueva);
+      estado.facturas[estado.facturas.indexOf(f)] = nueva;
+      hechos.push(`${fmtComprobante(f)} ${ef === 'anula' ? 'anulada' : `con ${pesos(n.total)} descontados`}`);
+    }
+  }
+  return hechos;
+}
+/** Al borrar una NC: sacar lo que había hecho en sus facturas. */
+async function deshacerNC(n) {
+  for (const f of [...estado.facturas]) {
+    let nueva = null;
+    if (f.anulada?.nc === n.id) { const { anulada, ...x } = f; nueva = x; }
+    else if ((f.creditos || []).some((c) => c.nc === n.id)) nueva = { ...f, creditos: f.creditos.filter((c) => c.nc !== n.id) };
+    if (!nueva) continue;
+    await datos.guardarEn('facturas', nueva);
+    estado.facturas[estado.facturas.indexOf(f)] = nueva;
+  }
 }
 
 // ---------------------------------------------------------------- LISTA
@@ -399,7 +487,7 @@ function textoDeFactura(f) {
   return normalizar([
     c?.nombre, c?.razonSocial, c?.grupo, f.receptor?.razonSocial, f.receptor?.doc, f.clinica, f.categoria, fmtPeriodo(f.periodo),
     f.numero, String(f.numero).padStart(8, '0'), fmtComprobante(f), fmtFecha(f.fecha), ...(f.items || []).map((i) => i.descripcion),
-    f.cobrada ? `cobrada ${f.cobrada.medio}` : 'pendiente',
+    esNC(f) ? `nota de credito ${asociadasDe(f).map((a) => a.texto).join(' ')}` : f.cobrada ? `cobrada ${f.cobrada.medio}` : 'pendiente',
     f.anulada ? `anulada ${f.anulada.motivo} nota de credito ${f.anulada.notaCredito} ${Number(f.anulada.notaCredito.split('-')[1])}` : '',
   ].join(' '));
 }
@@ -409,9 +497,10 @@ function facturasFiltradas() {
   const cat = $('f-categoria').value, grupo = $('f-grupo').value, cli = $('f-cliente').value;
   const desde = $('f-desde').value, hasta = $('f-hasta').value, est = $('f-estado').value;
   return estado.facturas.filter((f) => {
-    if (est === 'vigentes' && f.anulada) return false;
+    if (est === 'vigentes' && (f.anulada || esNC(f))) return false;
+    if (est === 'notas' && !esNC(f)) return false;
     if (est === 'anuladas' && !f.anulada) return false;
-    if (est === 'cobradas' && (!f.cobrada || f.anulada)) return false;
+    if (est === 'cobradas' && (!f.cobrada || f.anulada || esNC(f))) return false;
     if (est === 'pendientes' && !pendiente(f)) return false;
     if (est === 'vencidas' && !(pendiente(f) && colorVencimiento(f) === 'rojo')) return false;
     if (cat && f.categoria !== cat) return false;
@@ -431,7 +520,7 @@ const diaUTC = (iso) => { const [a, m, d] = iso.split('-').map(Number); return D
 const diasEntre = (desde, hasta) => Math.round((diaUTC(hasta) - diaUTC(desde)) / 86400000);
 const sumarDias = (iso, n) => new Date(diaUTC(iso) + n * 86400000).toISOString().slice(0, 10);
 const vencimientoDe = (f) => (f.fecha ? sumarDias(f.fecha, PLAZO) : null);
-const pendiente = (f) => !f.anulada && !f.cobrada;
+const pendiente = (f) => !f.anulada && !f.cobrada && !esNC(f);
 /** Color del vencimiento según los días desde la emisión (solo mientras está pendiente de cobro). */
 function colorVencimiento(f) {
   if (!pendiente(f) || !f.fecha) return '';
@@ -440,7 +529,7 @@ function colorVencimiento(f) {
 }
 /** Celda "Pago": días antes/después del vencimiento; verde si se cobró dentro de los 35 días, rojo si no. */
 function celdaPago(f) {
-  if (!f.cobrada || f.anulada) return '<td></td>';
+  if (!f.cobrada || f.anulada || esNC(f)) return '<td></td>';
   const respecto = diasEntre(vencimientoDe(f), f.cobrada.fecha); // negativo = antes del vencimiento
   const enTermino = diasEntre(f.fecha, f.cobrada.fecha) <= PLAZO;
   const n = Math.abs(respecto);
@@ -478,12 +567,13 @@ const textoHueco = (h) => {
 
 function dibujarFacturas() {
   const lista = facturasFiltradas();
-  const total = lista.reduce((s, f) => s + (f.anulada ? 0 : f.total || 0), 0);
-  const porCobrar = lista.reduce((s, f) => s + (pendiente(f) ? f.total || 0 : 0), 0);
+  const total = lista.reduce((s, f) => s + neto(f), 0);
+  const porCobrar = lista.reduce((s, f) => s + (pendiente(f) ? neto(f) : 0), 0);
   const anuladas = lista.filter((f) => f.anulada).length;
   $('lista-resumen').textContent = estado.facturas.length
     ? `${lista.length} de ${estado.facturas.length} ${estado.facturas.length === 1 ? 'factura' : 'facturas'} · total ${pesos(total)} · pendiente de cobro ${pesos(porCobrar)}`
       + (anuladas ? ` (${anuladas} ${anuladas === 1 ? 'anulada no suma' : 'anuladas no suman'})` : '')
+      + (lista.some(esNC) ? ' · las notas de crédito no suman: ya restan en su factura' : '')
     : 'Todavía no cargaste facturas: andá a «Cargar».';
   const huecos = faltantes();
   const cantFaltan = [...huecos.values()].reduce((s, h) => s + h.hasta - h.desde + 1, 0);
@@ -496,6 +586,7 @@ function dibujarFacturas() {
   // La selección solo guarda pendientes que existen.
   [...seleccion].forEach((id) => { const f = estado.facturas.find((x) => x.id === id); if (!f || !pendiente(f)) seleccion.delete(id); });
   $('tabla-facturas').tBodies[0].innerHTML = lista.map((f) => {
+    if (esNC(f)) return filaNC(f);
     const c = clientePorId(f.clienteId);
     const a = f.anulada;
     const venc = vencimientoDe(f);
@@ -506,7 +597,7 @@ function dibujarFacturas() {
       <td>${c ? `<strong>${esc(c.nombre)}</strong>` : '<span class="alerta-txt">sin cliente</span>'}<small>${esc(f.clinica || f.receptor?.razonSocial || '')}</small></td>
       <td>${esc(grupoDe(f))}</td>
       <td><span class="chip ${esc((f.categoria || '').split(' ')[0].toLowerCase())}">${esc(f.categoria || '—')}</span>${f.periodo ? `<small>${esc(fmtPeriodo(f.periodo))}</small>` : ''}</td>
-      <td class="num"><span class="importe">${esc(pesos(f.total))}</span>${a ? `<small>NC ${esc(a.notaCredito)}</small>` : ''}</td>
+      <td class="num"><span class="importe">${esc(pesos(f.total))}</span>${a ? `<small>NC ${esc(a.notaCredito)}</small>` : ''}${(f.creditos || []).map((x) => `<small>− ${esc(pesos(x.importe))} NC ${esc(x.notaCredito)}</small>`).join('')}</td>
       <td class="celda-venc ${colorVencimiento(f)}">${esc(fmtFecha(venc))}${pendiente(f) && venc ? `<small>${esc(textoDias(f))}</small>` : ''}</td>
       ${celdaPago(f)}
       <td class="celda-anular">${a
@@ -520,6 +611,25 @@ function dibujarFacturas() {
   $('tilde-todas').disabled = !visibles.length;
   dibujarSeleccion();
 }
+function filaNC(n) {
+  const c = clientePorId(n.clienteId);
+  const as = asociadasDe(n);
+  const ef = tipoEfecto(n, as);
+  const queHace = !as.length ? '<small class="alerta-txt">no dice qué factura</small>'
+    : ef === 'anula' ? `anula la ${as.map((a) => esc(a.texto)).join(' y la ')}`
+      : ef === 'descuenta' ? `descuenta de la ${as.map((a) => esc(a.texto)).join(' y la ')}`
+        : `${as.map((a) => esc(a.texto)).join(' y ')} <small class="alerta-txt">no está cargada</small>`;
+  return `<tr data-id="${esc(n.id)}" class="clic fila-nc">
+      <td class="celda-tilde"></td>
+      <td>${esc(fmtFecha(n.fecha))}</td>
+      <td>${esc(fmtComprobante(n))}</td>
+      <td>${c ? `<strong>${esc(c.nombre)}</strong>` : '<span class="alerta-txt">sin cliente</span>'}<small>${esc(n.receptor?.razonSocial || '')}</small></td>
+      <td>${esc(grupoDe(n))}</td>
+      <td><span class="chip nc">NOTA DE CRÉDITO</span></td>
+      <td class="num"><span class="importe">− ${esc(pesos(n.total))}</span></td>
+      <td colspan="3" class="celda-nc">${queHace}</td>
+    </tr>`;
+}
 /** "faltan 12 días" / "vence hoy" / "vencida hace 3 días" */
 function textoDias(f) {
   const d = diasEntre(hoyISO(), vencimientoDe(f));
@@ -529,7 +639,7 @@ function textoDias(f) {
 function dibujarSeleccion() {
   const sel = estado.facturas.filter((f) => seleccion.has(f.id));
   $('barra-seleccion').hidden = !sel.length;
-  const total = sel.reduce((s, f) => s + (f.total || 0), 0);
+  const total = sel.reduce((s, f) => s + neto(f), 0);
   const clientes = new Set(sel.map((f) => clientePorId(f.clienteId)?.nombre || f.receptor?.razonSocial));
   $('sel-texto').textContent = `${sel.length} ${sel.length === 1 ? 'factura tildada' : 'facturas tildadas'} · ${pesos(total)}`
     + (clientes.size > 1 ? ` · ${clientes.size} clientes distintos` : '');
@@ -570,7 +680,7 @@ function abrirCobrar(facturas) {
   if (!cobrando.length) return;
   fcob.reset();
   const n = cobrando.length;
-  const total = cobrando.reduce((s, f) => s + (f.total || 0), 0);
+  const total = cobrando.reduce((s, f) => s + neto(f), 0);
   $('cobrar-titulo').textContent = n === 1 ? `Cobrada: ${fmtComprobante(cobrando[0])}` : `Marcar ${n} facturas como cobradas`;
   $('cobrar-datos').textContent = n === 1
     ? `${fmtFecha(cobrando[0].fecha)} · ${clientePorId(cobrando[0].clienteId)?.nombre || cobrando[0].receptor?.razonSocial || ''} · ${pesos(total)}`
@@ -672,12 +782,14 @@ function abrirFactura(f) {
     </div>
     ${f.cobrada && !f.anulada ? `<div class="fac-cobrada"><strong>COBRADA</strong> el ${esc(fmtFecha(f.cobrada.fecha))} · ${esc(f.cobrada.medio)}
       · vencía el ${esc(fmtFecha(vencimientoDe(f)))} <button type="button" class="enlace" id="btn-descobrar">deshacer el cobro</button></div>` : ''}
-    ${f.anulada ? `<div class="fac-anulada"><strong>ANULADA</strong> con la Nota de Crédito ${esc(f.anulada.notaCredito)} el ${esc(fmtFecha(f.anulada.fecha))}.
+    ${f.anulada ? `<div class="fac-anulada"><strong>ANULADA</strong> con la Nota de Crédito ${esc(f.anulada.notaCredito)} el ${esc(fmtFecha(f.anulada.fecha))}${f.anulada.nc ? ' (cargada: se anuló sola)' : ''}.
       <br>Motivo: ${esc(f.anulada.motivo)} <button type="button" class="enlace" id="btn-desanular">deshacer la anulación</button></div>` : ''}
+    ${(f.creditos || []).map((x) => `<div class="fac-anulada"><strong>NOTA DE CRÉDITO ${esc(x.notaCredito)}</strong> del ${esc(fmtFecha(x.fecha))}: descuenta ${esc(pesos(x.importe))}. Queda ${esc(pesos(neto(f)))}.</div>`).join('')}
+    ${esNC(f) ? `<div class="fac-nc">${efectoNC(f).map(esc).join(' ')} ${asociadasDe(f).filter((a) => a.factura).map((a) => `<button type="button" class="enlace" data-abrir-asociada="${esc(a.id)}">ver ${esc(a.texto)}</button>`).join(' ')}</div>` : ''}
     <div class="fac-editar">
       <label>Cliente <select data-f="cliente">${opcionesCliente(f, f.clienteId)}</select></label>
-      <label>Tipo <select data-f="categoria">${opcionesCategoria(f.categoria)}</select></label>
-      <label data-periodo ${f.categoria === 'ABONO' ? '' : 'hidden'}>Período del abono <span class="periodo-fila">${selectsPeriodo(f.periodo)}</span></label>
+      ${esNC(f) ? '' : `<label>Tipo <select data-f="categoria">${opcionesCategoria(f.categoria)}</select></label>
+      <label data-periodo ${f.categoria === 'ABONO' ? '' : 'hidden'}>Período del abono <span class="periodo-fila">${selectsPeriodo(f.periodo)}</span></label>`}
     </div>
     <table class="tabla-f items-f">
       <thead><tr><th class="num">Cant.</th><th>Descripción</th><th>Unidad</th><th class="num">Precio unit.</th><th class="num">Subtotal</th></tr></thead>
@@ -688,6 +800,8 @@ function abrirFactura(f) {
   $('dlg-factura').showModal();
 }
 $('fac-cuerpo').addEventListener('click', async (e) => {
+  const asociada = e.target.closest('[data-abrir-asociada]');
+  if (asociada) { $('dlg-factura').close(); abrirFactura(estado.facturas.find((x) => x.id === asociada.dataset.abrirAsociada)); return; }
   if (e.target.id === 'btn-descobrar') {
     const f = facturaAbierta;
     if (!confirm(`¿Deshacer el cobro de la ${fmtComprobante(f)}? Vuelve a quedar pendiente.`)) return;
@@ -719,8 +833,8 @@ $('fac-cuerpo').addEventListener('change', (e) => {
 $('btn-fac-guardar').addEventListener('click', async () => {
   const f = facturaAbierta;
   const q = (s) => $('fac-cuerpo').querySelector(s);
-  const cat = q('[data-f=categoria]').value;
-  if (!cat) { aviso('Elegí el tipo.'); return; }
+  const cat = esNC(f) ? null : q('[data-f=categoria]').value;
+  if (!esNC(f) && !cat) { aviso('Elegí el tipo.'); return; }
   const nueva = {
     ...f, clienteId: q('[data-f=cliente]').value || null, categoria: cat,
     periodo: cat === 'ABONO' ? `${q('[data-f=anio]').value}-${q('[data-f=mes]').value}` : null,
@@ -735,8 +849,10 @@ $('btn-fac-guardar').addEventListener('click', async () => {
 });
 $('btn-fac-borrar').addEventListener('click', async () => {
   const f = facturaAbierta;
-  if (!confirm(`¿Borrar la ${fmtComprobante(f)} de esta lista? (En ARCA no cambia nada.)`)) return;
+  if (!confirm(`¿Borrar la ${fmtComprobante(f)} de esta lista? (En ARCA no cambia nada.)`
+    + (esNC(f) ? ' Lo que hizo en su factura (anulación o descuento) se deshace.' : ''))) return;
   try {
+    if (esNC(f)) await deshacerNC(f);
     await datos.borrarDe('facturas', f.id);
     estado.facturas = estado.facturas.filter((x) => x !== f);
     $('dlg-factura').close();
@@ -748,7 +864,7 @@ $('btn-fac-borrar').addEventListener('click', async () => {
 function dibujarClientes() {
   const palabras = normalizar($('c-buscar').value).split(' ').filter(Boolean);
   const porCliente = {};
-  estado.facturas.forEach((f) => { if (f.clienteId && !f.anulada) { const x = (porCliente[f.clienteId] ||= { n: 0, total: 0 }); x.n++; x.total += f.total || 0; } });
+  estado.facturas.forEach((f) => { if (f.clienteId && !f.anulada && !esNC(f)) { const x = (porCliente[f.clienteId] ||= { n: 0, total: 0 }); x.n++; x.total += neto(f); } });
   const lista = estado.clientes.filter((c) => {
     const t = normalizar([c.nombre, c.razonSocial, c.cuit, c.grupo].join(' '));
     return palabras.every((w) => t.includes(w));
@@ -863,8 +979,8 @@ const ayudaExportar = {
   cliente: (f) => clientePorId(f.clienteId),
   grupo: (f) => grupoDe(f),
   vencimiento: (f) => vencimientoDe(f),
-  nc: (f) => f.anulada?.notaCredito || '',
-  estado: (f) => (f.anulada ? 'ANULADA' : f.cobrada ? 'COBRADA' : colorVencimiento(f) === 'rojo' ? 'VENCIDA' : 'PENDIENTE'),
+  nc: (f) => (esNC(f) ? asociadasDe(f).map((a) => 'corresponde a ' + a.texto).join(' · ') : [f.anulada?.notaCredito, ...(f.creditos || []).map((x) => `${x.notaCredito} (− ${x.importe})`)].filter(Boolean).join(' · ')),
+  estado: (f) => (esNC(f) ? 'NOTA DE CRÉDITO' : f.anulada ? 'ANULADA' : f.cobrada ? 'COBRADA' : colorVencimiento(f) === 'rojo' ? 'VENCIDA' : 'PENDIENTE'),
   diasCobro: (f) => (f.cobrada && !f.anulada ? diasEntre(f.fecha, f.cobrada.fecha) : null),
 };
 async function exportar(fn, ...args) {
