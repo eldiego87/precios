@@ -6,6 +6,8 @@ import { normalizar, pesos } from './calculo.js';
 import { CONDICIONES_IVA, fmtCuit, limpiarGrupo, gruposDe, opcionesGrupo } from './clientes.js';
 import { iniciarAnalisis, dibujarAnalisis, esNC, neto } from './analisis.js';
 import { excelLista, csvLista, excelTodo } from './exportar.js';
+import { iniciarAbonos, dibujarAbonos, mesAControlar } from './abonos.js';
+import { numeroAr } from './leer-factura.js';
 
 const $ = (id) => document.getElementById(id);
 const esc = (t) => String(t ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -54,6 +56,10 @@ if (!datos.configurado()) {
         get facturas() { return estado.facturas; }, get clientes() { return estado.clientes; }, config: estado.config,
         guardarConfig: datos.guardarConfig, clientePorId, abrirFactura,
       });
+      iniciarAbonos({
+        get facturas() { return estado.facturas; }, get clientes() { return estado.clientes; },
+        guardarCliente, abrirCliente: (c) => abrirCliente(c), aviso,
+      });
       $('usuario-email').textContent = usuario.email;
       $('pantalla-mensaje').hidden = true;
       $('app').hidden = false;
@@ -83,7 +89,19 @@ function dibujarTodo() {
   dibujarFiltros();
   dibujarFacturas();
   dibujarClientes();
+  dibujarAbonos();
   dibujarAnalisis();
+}
+
+/** Guarda un cliente (desde Abonos) y redibuja. `mensaje` null = sin aviso. */
+async function guardarCliente(c, mensaje) {
+  try {
+    await datos.guardarEn('clientes', c);
+    const i = estado.clientes.findIndex((x) => x.id === c.id);
+    if (i >= 0) estado.clientes[i] = c; else estado.clientes.push(c);
+    dibujarTodo();
+    if (mensaje) aviso(mensaje);
+  } catch (err) { console.error(err); aviso('No se pudo guardar. Revisá la conexión.'); }
 }
 
 // ---------------------------------------------------------------- pestañas
@@ -917,6 +935,14 @@ function abrirCliente(c, sugerido = null) {
   fc.domicilio.value = String(d.domicilio || 1);
   fc.grupo.value = d.grupo || '';
   $('lista-grupos').innerHTML = opcionesGrupo(estado.clientes);
+  const ab = d.abono || {};
+  fc.abonoActivo.checked = !!ab.activo;
+  fc.abonoMoneda.value = ab.moneda || 'ARS';
+  fc.abonoMonto.value = ab.monto ? String(ab.monto).replace('.', ',') : '';
+  fc.abonoDesde.value = ab.desde || '';
+  fc.abonoCotizacion.value = ab.cotizacion ? String(ab.cotizacion).replace('.', ',') : '';
+  $('abono-controlar').innerHTML = selectsPeriodo(ab.controlarDesde || mesAControlar());
+  mostrarCamposAbono();
   $('btn-cli-borrar').hidden = !c;
   $('cli-error').hidden = true;
   $('dlg-cliente').showModal();
@@ -931,10 +957,12 @@ fc.addEventListener('submit', async (e) => {
   const repetido = estado.clientes.find((x) => x.id !== clienteEditando?.id && normalizar(x.nombre) === normalizar(nombre));
   if (repetido) return error(`Ya existe un cliente con el código «${repetido.nombre}».`);
   if (cuit && cuit.length !== 11 && (cuit.length < 7 || cuit.length > 8)) return error('El CUIT tiene 11 números (o el DNI 7 u 8).');
+  const abono = leerAbono();
+  if (typeof abono === 'string') return error(abono);
   // Mismos campos que guarda la lista de precios (si no, se perderían al guardar desde acá).
   const cliente = {
     ...(clienteEditando || {}), nombre, cuit, condicionIva: fc.condicionIva.value, domicilio: Number(fc.domicilio.value) || 1,
-    razonSocial: fc.razonSocial.value.trim(), razonEnFactura: fc.razonEnFactura.checked, grupo: limpiarGrupo(fc.grupo.value),
+    razonSocial: fc.razonSocial.value.trim(), razonEnFactura: fc.razonEnFactura.checked, grupo: limpiarGrupo(fc.grupo.value), abono,
   };
   try {
     const id = await datos.guardarEn('clientes', cliente);
@@ -951,6 +979,28 @@ fc.addEventListener('submit', async (e) => {
     error('No se pudo guardar el cliente. Revisá la conexión.');
   }
 });
+function mostrarCamposAbono() {
+  fc.querySelector('[data-abono-campos]').hidden = !fc.abonoActivo.checked;
+  fc.querySelector('[data-solo-usd]').hidden = fc.abonoMoneda.value !== 'USD';
+}
+fc.abonoActivo.addEventListener('change', mostrarCamposAbono);
+fc.abonoMoneda.addEventListener('change', mostrarCamposAbono);
+/** Abono del formulario (o un texto de error). Sin abono: se conserva lo cargado pero `activo: false`. */
+function leerAbono() {
+  const previo = clienteEditando?.abono || null;
+  if (!fc.abonoActivo.checked) return previo ? { ...previo, activo: false } : null;
+  const monto = fc.abonoMonto.value.trim() ? numeroAr(fc.abonoMonto.value) : null;
+  if (fc.abonoMonto.value.trim() && !(monto > 0)) return 'El precio del abono no es un número válido (ej. 127.000 o 127000,50).';
+  const cot = fc.abonoCotizacion.value.trim() ? numeroAr(fc.abonoCotizacion.value) : null;
+  if (fc.abonoCotizacion.value.trim() && !(cot > 0)) return 'El dólar no es un número válido (ej. 1.050).';
+  const sp = $('abono-controlar');
+  return {
+    activo: true, moneda: fc.abonoMoneda.value, monto, desde: fc.abonoDesde.value || null,
+    cotizacion: fc.abonoMoneda.value === 'USD' ? cot : null,
+    controlarDesde: `${sp.querySelector('[data-f=anio]').value}-${sp.querySelector('[data-f=mes]').value}`,
+    noFacturables: previo?.noFacturables || {},
+  };
+}
 $('btn-cli-borrar').addEventListener('click', async () => {
   const c = clienteEditando;
   const n = estado.facturas.filter((f) => f.clienteId === c.id).length;

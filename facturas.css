@@ -229,3 +229,44 @@ select, .filtros-f input, .rango input {
 .puntaje strong { font-variant-numeric: tabular-nums; width: 28px; text-align: right; }
 .puntaje span { font-size: 12px; color: var(--suave); }
 @media (max-width: 900px) { .fila-h { grid-template-columns: 1fr; gap: 2px; } .leyenda-an { margin-left: 0; } }
+
+/* ---------- Abonos ---------- */
+.abonos { --bien: #0aac23; --atencion: #fbb315; --serio: #f18a59; --critico: #dc3c3d; }
+.cab-ab h2 { margin: 0 0 4px; }
+.cab-ab p { margin: 0; }
+.tarjetas-ab { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 12px; }
+.tarjeta-ab { display: grid; grid-template-columns: auto 1fr; align-items: center; column-gap: 10px; background: var(--superficie); border: 1px solid var(--borde); border-left-width: 4px; border-radius: 12px; padding: 12px 14px; }
+.tarjeta-ab strong { font-size: 24px; }
+.tarjeta-ab span { grid-column: 1 / -1; font-size: 13px; color: var(--suave); }
+.tarjeta-ab.bien { border-left-color: var(--bien); }
+.tarjeta-ab.atencion { border-left-color: var(--atencion); }
+.tarjeta-ab.critico { border-left-color: var(--critico); }
+.tarjeta-ab.neutro { border-left-color: var(--borde); }
+.estado-ab, .mes-ab { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; font-weight: 600; white-space: nowrap; }
+.mes-ab { font-weight: 500; margin: 0 8px 4px 0; }
+.mes-ab.neutro { color: var(--suave); }
+.abonos .ic-estado { display: inline-grid; place-items: center; width: 16px; height: 16px; border-radius: 50%; font-size: 11px; color: #fff; background: var(--suave); flex: none; }
+.abonos .bien .ic-estado { background: var(--bien); }
+.abonos .atencion .ic-estado { background: var(--atencion); color: #000; }
+.abonos .critico .ic-estado { background: var(--critico); }
+.estado-ab.atencion, .estado-ab.critico, .mes-ab.critico { color: var(--texto); }
+.tabla-ab td { vertical-align: top; }
+.sugeridos-ab .tabla-f { table-layout: auto; }
+.sugeridos-ab .tabla-f th, .sugeridos-ab .tabla-f td { width: auto !important; }
+.tabla-ab .celda-meses { white-space: normal; }
+.grupo-f .tabla-ab th:nth-child(1) { width: 20%; } .grupo-f .tabla-ab th:nth-child(2) { width: 12%; } .grupo-f .tabla-ab th:nth-child(3) { width: 13%; }
+.grupo-f .tabla-ab th:nth-child(4) { width: 18%; } .grupo-f .tabla-ab th:nth-child(5) { width: auto; } .grupo-f .tabla-ab th:nth-child(6) { width: 13%; }
+.tabla-ab { table-layout: fixed; }
+.enlace.fuerte { font-weight: 700; color: var(--texto); text-decoration: none; padding: 0; }
+.grupo-f h3 { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.grupo-controlar { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; font-weight: 400; color: var(--suave); }
+.grupo-controlar select { font-size: 13px; padding: 2px 4px; }
+.cuenta.cuenta-roja { background: #dc3c3d; color: #fff; border-radius: 999px; padding: 0 6px; }
+.cuenta.cuenta-amarilla { background: #fbb315; color: #000; border-radius: 999px; padding: 0 6px; }
+.sugeridos-ab { margin-top: 8px; }
+.abono-cli { border: 1px solid var(--borde); border-radius: 10px; padding: 8px 12px 12px; }
+.abono-cli legend { padding: 0 6px; }
+.moneda-monto { display: flex; gap: 6px; }
+.moneda-monto select { flex: none; width: auto; }
+.moneda-monto input { flex: 1; min-width: 0; }
+.dialogo.chico { max-width: 440px; }

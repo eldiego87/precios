@@ -938,7 +938,8 @@ fc.addEventListener('submit', async (e) => {
   const repetido = estado.clientes.find((x) => x.id !== clienteEditando?.id && normalizar(x.nombre) === normalizar(nombre));
   if (repetido) return error(`Ya existe un cliente con el código «${repetido.nombre}».`);
   if (cuit && cuit.length !== 11 && (cuit.length < 7 || cuit.length > 8)) return error('El CUIT tiene 11 números (o el DNI 7 u 8).');
-  const cliente = { id: clienteEditando?.id, nombre, cuit, condicionIva: fc.condicionIva.value, domicilio: Number(fc.domicilio.value) || 1, razonSocial: fc.razonSocial.value.trim(), razonEnFactura: fc.razonEnFactura.checked, grupo: limpiarGrupo(fc.grupo.value) };
+  // Conserva los campos que se editan en Facturas (abono, etc.): setDoc reemplaza el documento entero.
+  const cliente = { ...(clienteEditando || {}), id: clienteEditando?.id, nombre, cuit, condicionIva: fc.condicionIva.value, domicilio: Number(fc.domicilio.value) || 1, razonSocial: fc.razonSocial.value.trim(), razonEnFactura: fc.razonEnFactura.checked, grupo: limpiarGrupo(fc.grupo.value) };
   try {
     const id = await datos.guardarEn('clientes', cliente);
     const guardado = { ...cliente, id };

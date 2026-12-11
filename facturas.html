@@ -23,6 +23,7 @@
       <nav class="pestanas" role="tablist">
         <button class="pestana activa" data-pestana="cargar" role="tab">Cargar</button>
         <button class="pestana" data-pestana="lista" role="tab">Facturas <span id="cuenta-facturas" class="cuenta"></span></button>
+        <button class="pestana" data-pestana="abonos" role="tab">Abonos <span id="cuenta-abonos" class="cuenta"></span></button>
         <button class="pestana" data-pestana="analisis" role="tab">Análisis</button>
         <button class="pestana" data-pestana="clientes" role="tab">Clientes <span id="cuenta-clientes" class="cuenta"></span></button>
       </nav>
@@ -114,6 +115,17 @@
     </section>
 
     <!-- ============ ANÁLISIS ============ -->
+    <!-- ============ ABONOS ============ -->
+    <section id="pes-abonos" class="pagina abonos" hidden>
+      <div class="cab-ab">
+        <h2 id="ab-titulo">Abonos</h2>
+        <p id="ab-explica" class="nota"></p>
+      </div>
+      <div id="ab-tarjetas" class="tarjetas-ab"></div>
+      <div id="ab-grupos"></div>
+      <section id="ab-sugeridos" class="grupo-f sugeridos-ab" hidden></section>
+    </section>
+
     <section id="pes-analisis" class="pagina analisis" hidden>
       <div class="filtros-f">
         <select id="an-periodo" aria-label="Período"></select>
@@ -265,6 +277,18 @@
         <label>CUIT / DNI <input name="cuit" inputmode="numeric" autocomplete="off" placeholder="20-12345678-9"></label>
         <label>Condición frente al IVA <select name="condicionIva" id="sel-condicion"></select></label>
         <label class="ancho">Grupo de empresas <input name="grupo" list="lista-grupos" autocomplete="off" placeholder="ej. NEFROLOGÍA ARGENTINA"><datalist id="lista-grupos"></datalist></label>
+        <fieldset class="ancho abono-cli">
+          <legend><label class="opcion"><input type="checkbox" name="abonoActivo"> Tiene abono mensual</label></legend>
+          <div class="grilla" data-abono-campos>
+            <label>Precio final del abono
+              <span class="moneda-monto"><select name="abonoMoneda" aria-label="Moneda"><option value="ARS">$</option><option value="USD">U$S</option></select>
+              <input name="abonoMonto" inputmode="decimal" autocomplete="off" placeholder="ej. 127.000"></span></label>
+            <label>Precio vigente desde <input name="abonoDesde" type="date"></label>
+            <label data-solo-usd>Dólar BNA de ese día (opcional) <input name="abonoCotizacion" inputmode="decimal" autocomplete="off" placeholder="ej. 1.050"></label>
+            <label>Avisar si falta facturar desde <span class="periodo-fila" id="abono-controlar"></span></label>
+            <p class="nota ancho">Los meses anteriores a «avisar desde» no se controlan (sirve para clientes que vienen atrasados). El precio y la fecha se usan para el ajuste por inflación.</p>
+          </div>
+        </fieldset>
         <label class="ancho">Domicilio comercial en ARCA (por si el CUIT tiene varios)
           <select name="domicilio">
             <option value="1">1º — el primero de la lista de ARCA (lo normal)</option>
@@ -282,6 +306,16 @@
         <button type="button" class="btn" data-cerrar>Cancelar</button>
         <button type="submit" class="btn primario">Guardar</button>
       </div>
+    </form>
+  </dialog>
+
+  <dialog id="dlg-nofact" class="dialogo chico">
+    <form id="form-nofact" method="dialog">
+      <h2>Mes no facturable</h2>
+      <p id="nofact-titulo" class="nota"></p>
+      <label>Motivo <input name="motivo" list="motivos-nofact" autocomplete="off" placeholder="ej. La clínica no trabajó">
+        <datalist id="motivos-nofact"><option>La clínica no trabajó</option><option>Clínica cerrada</option><option>Bonificado</option><option>Se facturó junto con otro mes</option></datalist></label>
+      <div class="acciones"><span class="espacio"></span><button type="button" class="btn" data-cerrar>Cancelar</button><button type="submit" class="btn primario">Marcar no facturable</button></div>
     </form>
   </dialog>
 

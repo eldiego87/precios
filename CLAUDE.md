@@ -27,6 +27,7 @@ Descartado: embeber ARCA en un iframe (la política de mismo origen impide compl
 | `facturas.html`, `facturas.js`, `facturas.css` | Página aparte "Facturas": carga de PDF de ARCA, lista con filtros, clientes por grupo. |
 | `leer-factura.js` | Lee el PDF de un comprobante de ARCA (pdf.js 5.4.394 de cdnjs, carga diferida). `interpretar()` es pura. |
 | `exportar.js` | Facturas → Excel/CSV (SheetJS de `excel.js`): lista filtrada y respaldo completo. |
+| `abonos.js` | Pestaña Abonos de Facturas: control de abonos sin facturar (+ ajuste por inflación). |
 | `clientes.js` | Compartido precios/facturas: `CONDICIONES_IVA`, `fmtCuit`, grupos (`limpiarGrupo`, `gruposDe`, `opcionesGrupo`). |
 | `firestore.rules` | Diego las pega a mano en la consola. Lista de emails permitidos dentro. |
 | `firebase-config.js` | Config pública; `null` = muestra "falta configurar". |
@@ -141,6 +142,14 @@ ahora (la chica que factura podría sumarse después: habría que darle acceso a
 - Columna **Pago** (vacía hasta cobrar): "N días antes/después del vencimiento"; letras verdes si se cobró a los
   0–35 días de la emisión, rojas desde 36. Filtro de estado: pendientes de cobro, vencidas sin cobrar, cobradas,
   no anuladas, anuladas. Resumen: total y pendiente de cobro.
+- **Abonos** (pestaña, `abonos.js`, pedido de Diego 11/12/2026): en el cliente `abono: { activo, moneda 'ARS'|'USD',
+  monto (final), desde (AAAA-MM-DD), cotizacion (dólar de ese día, solo USD), controlarDesde 'AAAA-MM',
+  noFacturables { 'AAAA-MM': motivo } }` (ficha del cliente en Facturas; precios conserva el campo al guardar).
+  Se controla el **mes anterior** al actual y los anteriores desde `controlarDesde`: facturado = factura ABONO del cliente
+  con ese `periodo` (no anulada, no NC). Del 1 al 10 lo que falta = amarillo "por facturar"; desde el 11 = rojo "sin facturar"
+  (meses viejos siempre rojo). "No facturable" (motivo) lo apaga; se deshace. **Nefro Argentina viene atrasado** (factura de a
+  dos meses, una factura por mes, se pone al día en marzo 2027): se usa "Controlar todo el grupo desde" (feb 2027).
+  Número en la pestaña (rojo/amarillo). "Tienen facturas de ABONO pero no están marcados" → Marcar (precio de la última).
 - **Notas de Crédito por PDF** (11/12/2026): se cargan igual que las facturas (sin tipo/período; `esNC`, tipo 3/8/13/53).
   El PDF dice a qué factura corresponde ("Fac. C: 00003-00000217" → `asociados [{tipo, puntoVenta, numero}]`,
   `comprobantesAsociados()` en leer-factura.js; probado con la NC real Nº 4 de San Camilo). Al guardar, `aplicarNotasCredito()`:
@@ -225,7 +234,7 @@ Importador: descarta filas "caca*", unifica proveedores por mayúsculas/espacios
 (Firefox es snap: guardar capturas en el home, no en /tmp). `_prueba/index.html` se genera desde `index.html`
 (import map + base href): regenerarlo si cambia el HTML. Para frenar el servidor: `kill` por PID
 (no `pkill -f` con la ruta: mata al propio shell).
-Facturas: `_prueba/facturas.html?paso=tipo|cargar|cargar-pocos|crear|creado|meses|revisado|guardado|lista|lista-buscar|lista-imde|lista-extras|detalle|anular|anulada|anulada-filtro|anulada-detalle|cobro|cobro-tildadas|cobro-dialogo|cobro-hecho|cobro-vencidas|cobro-detalle|cobro-faltan|cobro-an|cobro-an-razon|cobro-an-grupo|cobro-an-servicio|cobro-an-tope|exportar|nc-cargar|nc-guardado|nc-anula-cargar|nc-anula|nc-anula-detalle|nc-parcial|nc-borrada|nc-anula-borrada|clientes|cliente-editar|vacio&pdf=1`
+Facturas: `_prueba/facturas.html?paso=tipo|cargar|cargar-pocos|crear|creado|meses|revisado|guardado|lista|lista-buscar|lista-imde|lista-extras|detalle|anular|anulada|anulada-filtro|anulada-detalle|cobro|cobro-tildadas|cobro-dialogo|cobro-hecho|cobro-vencidas|cobro-detalle|cobro-faltan|cobro-an|cobro-an-razon|cobro-an-grupo|cobro-an-servicio|cobro-an-tope|exportar|nc-cargar|nc-guardado|nc-anula-cargar|nc-anula|nc-anula-detalle|nc-parcial|nc-borrada|nc-anula-borrada|abonos|abonos-nofact|abonos-nofact-hecho|abonos-ficha|abonos-marcar|abonos-grupo|clientes|cliente-editar|vacio&pdf=1`
 (`exportar` manda las descargas a `_prueba/salida-<archivo>` vía POST `/salida/<nombre>`.) (`&pdf=1` alarga la demora de la captura a 18 s). Usa los PDF reales copiados en `_prueba/facturas/` (+ `lista.json`)
 y clientes de ejemplo sembrados en el stub. Los `nc*` cargan la NC real de `_prueba/nc/` (con `anula`/`parcial` siembran una
 factura 217 de San Camilo de $ 478.880 / $ 600.000). `_prueba/leer-nc.html` lee la NC → `_prueba/salida-nc.json`. Los pasos `cobro*` siembran las 15 facturas de `salida.json` con fechas
