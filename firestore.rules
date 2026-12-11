@@ -17,7 +17,7 @@ service cloud.firestore {
 
       match /{coleccion}/{id} {
         allow read, write: if permitido() && request.auth.uid == uid
-          && coleccion in ['productos', 'clientes', 'cotizaciones', 'facturas'];
+          && coleccion in ['productos', 'clientes', 'cotizaciones', 'facturas', 'retenciones'];
       }
     }
   }

@@ -8,6 +8,7 @@ import { iniciarAnalisis, dibujarAnalisis, esNC, neto } from './analisis.js';
 import { excelLista, csvLista, excelTodo } from './exportar.js';
 import { iniciarAbonos, dibujarAbonos, mesAControlar } from './abonos.js';
 import { numeroAr } from './leer-factura.js';
+import { iniciarRetenciones, iniciarDialogoRetencion, dibujarRetenciones, abrirRetencion, retencionesDe, textoRetencion, nroFactura } from './retenciones.js';
 
 const $ = (id) => document.getElementById(id);
 const esc = (t) => String(t ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -31,6 +32,8 @@ const estado = {
   facturas: [], // guardadas
   lote: [], // filas de la carga en curso
   config: {}, // usuarios/{uid}: config compartida con precios (acá: monotributo)
+  retenciones: [],
+  retencionesOk: true, // false = las reglas de Firebase todavía no incluyen 'retenciones'
 };
 
 // ---------------------------------------------------------------- inicio
@@ -52,6 +55,15 @@ if (!datos.configurado()) {
       estado.clientes = clientes;
       estado.facturas = facturas;
       estado.config = config || {};
+      // Aparte: si las reglas nuevas no están publicadas, el resto de la página funciona igual.
+      try { estado.retenciones = await datos.cargarColeccion('retenciones'); estado.retencionesOk = true; } catch (e) {
+        console.warn('retenciones:', e); estado.retenciones = []; estado.retencionesOk = false;
+      }
+      iniciarRetenciones({
+        get facturas() { return estado.facturas; }, get clientes() { return estado.clientes; },
+        get retenciones() { return estado.retenciones; }, get disponible() { return estado.retencionesOk; },
+        guardar: guardarRetencion, borrar: borrarRetencion, clientePorId, abrirFactura, aviso,
+      });
       iniciarAnalisis({
         get facturas() { return estado.facturas; }, get clientes() { return estado.clientes; }, config: estado.config,
         guardarConfig: datos.guardarConfig, clientePorId, abrirFactura,
@@ -90,8 +102,24 @@ function dibujarTodo() {
   dibujarFacturas();
   dibujarClientes();
   dibujarAbonos();
+  dibujarRetenciones();
+  $('cuenta-ret').textContent = estado.retenciones.length || '';
   dibujarAnalisis();
 }
+
+async function guardarRetencion(r) {
+  const id = await datos.guardarEn('retenciones', r);
+  const guardada = { ...r, id };
+  const i = estado.retenciones.findIndex((x) => x.id === id);
+  if (i >= 0) estado.retenciones[i] = guardada; else estado.retenciones.push(guardada);
+  dibujarTodo();
+}
+async function borrarRetencion(r) {
+  await datos.borrarDe('retenciones', r.id);
+  estado.retenciones = estado.retenciones.filter((x) => x.id !== r.id);
+  dibujarTodo();
+}
+iniciarDialogoRetencion();
 
 /** Guarda un cliente (desde Abonos) y redibuja. `mensaje` null = sin aviso. */
 async function guardarCliente(c, mensaje) {
@@ -615,7 +643,7 @@ function dibujarFacturas() {
       <td>${c ? `<strong>${esc(c.nombre)}</strong>` : '<span class="alerta-txt">sin cliente</span>'}<small>${esc(f.clinica || f.receptor?.razonSocial || '')}</small></td>
       <td>${esc(grupoDe(f))}</td>
       <td><span class="chip ${esc((f.categoria || '').split(' ')[0].toLowerCase())}">${esc(f.categoria || '—')}</span>${f.periodo ? `<small>${esc(fmtPeriodo(f.periodo))}</small>` : ''}</td>
-      <td class="num"><span class="importe">${esc(pesos(f.total))}</span>${a ? `<small>NC ${esc(a.notaCredito)}</small>` : ''}${(f.creditos || []).map((x) => `<small>− ${esc(pesos(x.importe))} NC ${esc(x.notaCredito)}</small>`).join('')}</td>
+      <td class="num"><span class="importe">${esc(pesos(f.total))}</span>${a ? `<small>NC ${esc(a.notaCredito)}</small>` : ''}${(f.creditos || []).map((x) => `<small>− ${esc(pesos(x.importe))} NC ${esc(x.notaCredito)}</small>`).join('')}${retencionesDe(f).map(({ ret, importe, cuantas }) => `<small class="ret-txt" title="Retención doc. ${esc(ret.documento)} del ${esc(fmtFecha(ret.fecha))}">ret. ${importe != null ? '− ' + esc(pesos(importe)) : cuantas === 1 ? '− ' + esc(pesos(ret.total)) : 'sin detalle'}</small>`).join('')}</td>
       <td class="celda-venc ${colorVencimiento(f)}">${esc(fmtFecha(venc))}${pendiente(f) && venc ? `<small>${esc(textoDias(f))}</small>` : ''}</td>
       ${celdaPago(f)}
       <td class="celda-anular">${a
@@ -803,6 +831,11 @@ function abrirFactura(f) {
     ${f.anulada ? `<div class="fac-anulada"><strong>ANULADA</strong> con la Nota de Crédito ${esc(f.anulada.notaCredito)} el ${esc(fmtFecha(f.anulada.fecha))}${f.anulada.nc ? ' (cargada: se anuló sola)' : ''}.
       <br>Motivo: ${esc(f.anulada.motivo)} <button type="button" class="enlace" id="btn-desanular">deshacer la anulación</button></div>` : ''}
     ${(f.creditos || []).map((x) => `<div class="fac-anulada"><strong>NOTA DE CRÉDITO ${esc(x.notaCredito)}</strong> del ${esc(fmtFecha(x.fecha))}: descuenta ${esc(pesos(x.importe))}. Queda ${esc(pesos(neto(f)))}.</div>`).join('')}
+    ${retencionesDe(f).map(({ ret, importe, cuantas }) => `<div class="fac-ret"><strong>RETENCIÓN${ret.impuesto ? ' ' + esc(ret.impuesto) : ''}</strong>
+      · documento ${esc(ret.documento)} del ${esc(fmtFecha(ret.fecha))}:
+      ${importe != null ? `<strong>${esc(pesos(importe))}</strong> en esta factura${cuantas > 1 ? ` (total ${esc(pesos(ret.total))} entre ${cuantas} facturas)` : ''}`
+    : cuantas === 1 ? `<strong>${esc(pesos(ret.total))}</strong>` : `${esc(pesos(ret.total))} entre ${cuantas} facturas (el certificado no dice cuánto de cada una)`}
+      <button type="button" class="enlace" data-abrir-ret="${esc(ret.id)}">ver la retención</button></div>`).join('')}
     ${esNC(f) ? `<div class="fac-nc">${efectoNC(f).map(esc).join(' ')} ${asociadasDe(f).filter((a) => a.factura).map((a) => `<button type="button" class="enlace" data-abrir-asociada="${esc(a.id)}">ver ${esc(a.texto)}</button>`).join(' ')}</div>` : ''}
     <div class="fac-editar">
       <label>Cliente <select data-f="cliente">${opcionesCliente(f, f.clienteId)}</select></label>
@@ -814,10 +847,13 @@ function abrirFactura(f) {
       <tbody>${(f.items || []).map((i) => `<tr><td class="num">${esc(String(i.cantidad).replace('.', ','))}</td><td>${esc(i.descripcion)}</td><td>${esc(i.unidad)}</td><td class="num">${esc(pesos(i.precio))}</td><td class="num">${esc(pesos(i.subtotal))}</td></tr>`).join('')}</tbody>
       <tfoot><tr><td></td><td colspan="3">Total</td><td class="num">${esc(pesos(f.total))}</td></tr></tfoot>
     </table>
-    <p class="nota">Archivo: ${esc(f.archivo || '')}</p>`;
+    <p class="nota">Archivo: ${esc(f.archivo || '')}${esNC(f) || f.anulada ? '' : ' · <button type="button" class="enlace" id="btn-fac-ret">+ cargar una retención de esta factura</button>'}</p>`;
   $('dlg-factura').showModal();
 }
 $('fac-cuerpo').addEventListener('click', async (e) => {
+  const ret = e.target.closest('[data-abrir-ret]');
+  if (ret) { $('dlg-factura').close(); abrirRetencion(estado.retenciones.find((x) => x.id === ret.dataset.abrirRet)); return; }
+  if (e.target.id === 'btn-fac-ret') { const f = facturaAbierta; $('dlg-factura').close(); abrirRetencion(null, { clienteId: f.clienteId || '', numeros: [nroFactura(f)] }); return; }
   const asociada = e.target.closest('[data-abrir-asociada]');
   if (asociada) { $('dlg-factura').close(); abrirFactura(estado.facturas.find((x) => x.id === asociada.dataset.abrirAsociada)); return; }
   if (e.target.id === 'btn-descobrar') {
@@ -1031,6 +1067,7 @@ const ayudaExportar = {
   vencimiento: (f) => vencimientoDe(f),
   nc: (f) => (esNC(f) ? asociadasDe(f).map((a) => 'corresponde a ' + a.texto).join(' · ') : [f.anulada?.notaCredito, ...(f.creditos || []).map((x) => `${x.notaCredito} (− ${x.importe})`)].filter(Boolean).join(' · ')),
   estado: (f) => (esNC(f) ? 'NOTA DE CRÉDITO' : f.anulada ? 'ANULADA' : f.cobrada ? 'COBRADA' : colorVencimiento(f) === 'rojo' ? 'VENCIDA' : 'PENDIENTE'),
+  retencion: (f) => textoRetencion(f),
   diasCobro: (f) => (f.cobrada && !f.anulada ? diasEntre(f.fecha, f.cobrada.fecha) : null),
 };
 async function exportar(fn, ...args) {
@@ -1042,5 +1079,5 @@ $('btn-respaldo').addEventListener('click', async () => {
   document.querySelector('.menu').open = false;
   let cotizaciones = [];
   try { cotizaciones = await datos.cargarColeccion('cotizaciones'); } catch (e) { console.error(e); }
-  exportar(excelTodo, { facturas: estado.facturas, clientes: estado.clientes, cotizaciones });
+  exportar(excelTodo, { facturas: estado.facturas, clientes: estado.clientes, cotizaciones, retenciones: estado.retenciones });
 });

@@ -276,3 +276,26 @@ select, .filtros-f input, .rango input {
 .inflacion-ab .estado-ab { white-space: normal; }
 .mono-nota { grid-column: 1 / -1; margin: 0; }
 .mono .tarjeta-an small + small { margin-top: 4px; }
+
+/* ---------------- Retenciones */
+.grupo-f .tabla-ret th:nth-child(1) { width: 10%; } .grupo-f .tabla-ret th:nth-child(2) { width: 20%; } .grupo-f .tabla-ret th:nth-child(3) { width: 15%; }
+.grupo-f .tabla-ret th:nth-child(4) { width: 13%; } .grupo-f .tabla-ret th:nth-child(5) { width: auto; } .grupo-f .tabla-ret th:nth-child(6) { width: 13%; }
+.ret-fac { display: inline-flex; flex-direction: column; vertical-align: top; margin: 0 16px 4px 0; white-space: nowrap; }
+.ret-fac .ret-nro { color: var(--suave); }
+.tabla-f td .ret-fac small { color: var(--suave); }
+.tabla-f td .ret-fac small .alerta-txt { color: var(--favorito); }
+.tabla-f td small.ret-txt { color: var(--suave); }
+.fac-ret { margin-top: 12px; border: 1px solid var(--borde, #888); border-left: 4px solid var(--suave); border-radius: 10px; padding: 10px 14px; font-size: 14px; }
+.ret-sub { font-size: 15px; margin: 16px 0 6px; }
+.ret-sub small { font-weight: 400; }
+.ret-cab, .ret-fila { display: grid; grid-template-columns: 22px 150px 150px 1fr; gap: 8px; align-items: center; }
+.ret-cab { font-size: 12px; color: var(--suave); margin-bottom: 4px; }
+.ret-fila { margin-bottom: 6px; }
+.ret-fila .nro-fila { font-size: 12px; color: var(--suave); text-align: right; }
+.ret-fila input { width: 100%; }
+.ret-fila [data-ret-imp] { text-align: right; }
+.ret-info { font-size: 12px; color: var(--suave); }
+.ret-total { display: grid; grid-template-columns: 22px 150px 150px 1fr; gap: 8px; align-items: end; margin-top: 10px; }
+.ret-total label { grid-column: 2 / 4; display: grid; grid-template-columns: 150px 150px; gap: 8px; align-items: center; font-weight: 600; }
+.ret-total label input { grid-column: 2; text-align: right; font-weight: 600; }
+#dlg-ret { width: min(640px, calc(100vw - 32px)); }

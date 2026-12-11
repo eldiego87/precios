@@ -36,10 +36,11 @@ function filaFactura(f, h) {
     'Medio de pago': f.cobrada?.medio || '',
     'Días hasta el cobro': h.diasCobro(f) ?? '',
     'Motivo anulación': f.anulada?.motivo || '',
+    Retención: h.retencion ? h.retencion(f) : '',
     CAE: f.cae || '',
   };
 }
-const ANCHOS_FACTURAS = [11, 16, 16, 18, 26, 30, 13, 22, 16, 9, 13, 14, 14, 14, 26, 11, 14, 11, 16, 9, 24, 15];
+const ANCHOS_FACTURAS = [11, 16, 16, 18, 26, 30, 13, 22, 16, 9, 13, 14, 14, 14, 26, 11, 14, 11, 16, 9, 24, 30, 15];
 
 function filasItems(facturas, h) {
   const filas = [];
@@ -91,7 +92,7 @@ export function csvLista(facturas, h) {
 }
 
 /** Copia completa: todas las facturas (+ ítems), los clientes y las cotizaciones guardadas. */
-export async function excelTodo({ facturas, clientes, cotizaciones }, h) {
+export async function excelTodo({ facturas, clientes, cotizaciones, retenciones = [] }, h) {
   const XLSX = await cargarSheetJS();
   const wb = XLSX.utils.book_new();
   const orden = [...facturas].sort((a, b) => (a.fecha || '').localeCompare(b.fecha || '') || a.numero - b.numero);
@@ -108,5 +109,13 @@ export async function excelTodo({ facturas, clientes, cotizaciones }, h) {
     Cliente: c.cliente?.nombre || '', CUIT: c.cliente?.cuit || '', Total: r2(c.totales?.venta), Estado: c.estado || '',
     Ítems: (c.items || []).map((i) => `${i.cantidad} × ${i.descripcion}`).join(' | '),
   })), [8, 11, 11, 18, 14, 13, 10, 80]), 'Cotizaciones');
+  // Retenciones: una fila por factura asociada (o una sola si no nombra facturas).
+  const filasRet = [...retenciones].sort((a, b) => (a.fecha || '').localeCompare(b.fecha || '')).flatMap((r) => {
+    const c = clientes.find((x) => x.id === r.clienteId);
+    const base = { Fecha: fecha(r.fecha), Cliente: c?.nombre || '', CUIT: c?.cuit || '', Documento: r.documento || '', Impuesto: r.impuesto || '', 'Total retención': r2(r.total) };
+    const fs = r.facturas?.length ? r.facturas : [{}];
+    return fs.map((x, i) => ({ ...base, 'Total retención': i ? '' : base['Total retención'], Factura: x.numero || '', 'Retención de la factura': x.importe != null ? r2(x.importe) : '' }));
+  });
+  XLSX.utils.book_append_sheet(wb, hoja(XLSX, filasRet, [11, 18, 14, 18, 18, 14, 16, 14]), 'Retenciones');
   XLSX.writeFile(wb, `respaldo-facturas-${hoy()}.xlsx`);
 }

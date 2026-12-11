@@ -24,6 +24,7 @@
         <button class="pestana activa" data-pestana="cargar" role="tab">Cargar</button>
         <button class="pestana" data-pestana="lista" role="tab">Facturas <span id="cuenta-facturas" class="cuenta"></span></button>
         <button class="pestana" data-pestana="abonos" role="tab">Abonos <span id="cuenta-abonos" class="cuenta"></span></button>
+        <button class="pestana" data-pestana="retenciones" role="tab">Retenciones <span id="cuenta-ret" class="cuenta"></span></button>
         <button class="pestana" data-pestana="analisis" role="tab">Análisis</button>
         <button class="pestana" data-pestana="clientes" role="tab">Clientes <span id="cuenta-clientes" class="cuenta"></span></button>
       </nav>
@@ -125,6 +126,23 @@
       <div id="ab-grupos"></div>
       <section id="ab-inflacion" class="grupo-f inflacion-ab" hidden></section>
       <section id="ab-sugeridos" class="grupo-f sugeridos-ab" hidden></section>
+    </section>
+
+    <!-- ============ RETENCIONES ============ -->
+    <section id="pes-retenciones" class="pagina" hidden>
+      <p id="ret-falta-reglas" class="aviso-faltan" hidden>⚠ Para guardar retenciones falta publicar las reglas nuevas de Firebase
+        (consola de Firebase → Firestore Database → Reglas: pegar el archivo <code>firestore.rules</code> → Publicar) y recargar esta página.</p>
+      <div class="filtros-f">
+        <input id="ret-f-buscar" type="search" placeholder="Buscar: cliente, Nº de documento, Nº de factura…" autocomplete="off" spellcheck="false">
+        <select id="ret-f-cliente"><option value="">Todos los clientes</option></select>
+        <label class="rango">Desde <input id="ret-f-desde" type="date"></label>
+        <label class="rango">Hasta <input id="ret-f-hasta" type="date"></label>
+        <button id="ret-f-limpiar" class="enlace" type="button">limpiar</button>
+        <span class="espacio"></span>
+        <button id="btn-ret-nueva" class="btn primario" type="button">+ Cargar retención</button>
+      </div>
+      <p id="ret-resumen" class="resumen"></p>
+      <div id="ret-lista"></div>
     </section>
 
     <section id="pes-analisis" class="pagina analisis" hidden>
@@ -303,6 +321,35 @@
       <p id="cli-error" class="error" hidden></p>
       <div class="acciones">
         <button type="button" id="btn-cli-borrar" class="btn peligro" hidden>Borrar cliente</button>
+        <span class="espacio"></span>
+        <button type="button" class="btn" data-cerrar>Cancelar</button>
+        <button type="submit" class="btn primario">Guardar</button>
+      </div>
+    </form>
+  </dialog>
+
+  <!-- Retención: se carga a mano desde la captura del certificado -->
+  <dialog id="dlg-ret" class="dialogo">
+    <form id="form-ret" method="dialog">
+      <h2 id="ret-titulo">Cargar retención</h2>
+      <div class="grilla">
+        <label class="ancho">Cliente <select name="cliente"></select></label>
+        <label>Nº de documento <input name="documento" autocomplete="off" spellcheck="false" placeholder="el del certificado"></label>
+        <label>Fecha <input name="fecha" type="date"></label>
+        <label class="ancho">Impuesto / jurisdicción (opcional) <input name="impuesto" list="ret-impuestos" autocomplete="off" placeholder="ej. IIBB Buenos Aires">
+          <datalist id="ret-impuestos"><option>IIBB Buenos Aires</option><option>IIBB CABA</option><option>IIBB SIRCREB</option><option>Ganancias</option><option>IVA</option><option>SUSS</option></datalist></label>
+      </div>
+      <h3 class="ret-sub">Facturas asociadas <small class="nota">hasta 8 · el importe de cada una solo si lo dice el certificado</small></h3>
+      <div class="ret-cab"><span></span><span>Nº de factura</span><span>Retención</span><span></span></div>
+      <div id="ret-filas"></div>
+      <datalist id="ret-lista-facturas"></datalist>
+      <div class="ret-total">
+        <label>Monto total <input name="total" inputmode="decimal" autocomplete="off" placeholder="suma o a mano"></label>
+        <small id="ret-suma" class="nota"></small>
+      </div>
+      <p id="ret-error" class="error" hidden></p>
+      <div class="acciones">
+        <button type="button" id="btn-ret-borrar" class="btn peligro" hidden>Borrar retención</button>
         <span class="espacio"></span>
         <button type="button" class="btn" data-cerrar>Cancelar</button>
         <button type="submit" class="btn primario">Guardar</button>

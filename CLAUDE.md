@@ -28,6 +28,7 @@ Descartado: embeber ARCA en un iframe (la política de mismo origen impide compl
 | `leer-factura.js` | Lee el PDF de un comprobante de ARCA (pdf.js 5.4.394 de cdnjs, carga diferida). `interpretar()` es pura. |
 | `exportar.js` | Facturas → Excel/CSV (SheetJS de `excel.js`): lista filtrada y respaldo completo. |
 | `abonos.js` | Pestaña Abonos de Facturas: control de abonos sin facturar (+ ajuste por inflación). |
+| `retenciones.js` | Pestaña Retenciones de Facturas: carga manual de certificados y marca en cada factura. |
 | `clientes.js` | Compartido precios/facturas: `CONDICIONES_IVA`, `fmtCuit`, grupos (`limpiarGrupo`, `gruposDe`, `opcionesGrupo`). |
 | `firestore.rules` | Diego las pega a mano en la consola. Lista de emails permitidos dentro. |
 | `firebase-config.js` | Config pública; `null` = muestra "falta configurar". |
@@ -185,6 +186,14 @@ ahora (la chica que factura podría sumarse después: habría que darle acceso a
   - **Puntaje de pago** (facturas del período): por factura 100 si se cobró ≤ 28 días, −2 por día desde el 29
     (35 = 86, ≥ 78 = 0); vencidas sin cobrar cuentan con los días que van; promedio por fila. Excelente ≥ 90,
     Bueno ≥ 75, Regular ≥ 50, Malo. Columnas: días promedio, pagadas en término, vencidas sin cobrar.
+- **Retenciones** (pestaña, `retenciones.js`, pedido de Diego 11/12/2026): llegan como capturas de pantalla → carga manual.
+  Colección `retenciones` (**sumada a las reglas**): `{ clienteId, documento, fecha, impuesto (opcional), facturas: [{ numero:
+  'PPPPP-NNNNNNNN', importe|null }] (hasta 8), total, totalManual, cargada }`. Nº de factura: "230" toma el punto de venta de la
+  factura cargada con ese número (o el habitual); avisa si no está cargada, es de otro cliente o está anulada. Total = suma de los
+  importes por factura, o escrito a mano (avisa si no coincide). La factura se vincula **por número** (sirve aunque se cargue
+  después): en la lista "ret. − $ X" debajo del total, en el detalle un recuadro + "+ cargar una retención de esta factura".
+  Si las reglas no están publicadas, la carga de retenciones falla sola y la pestaña lo avisa (el resto funciona). No cambia `neto`.
+  Excel: columna "Retención" y hoja Retenciones en "Descargar todo". Pendiente: liquidación IIBB (Convenio Multilateral).
 - **Exportar** (11/12/2026): en la lista, "⬇ Excel" (hojas Facturas + Items de lo filtrado) y "⬇ CSV" (`;`, coma decimal,
   fechas dd/mm/aaaa, BOM: para Excel en castellano). Menú ⋯ → "Descargar todo": facturas, ítems, clientes y cotizaciones.
   Fechas como fecha real de Excel (mediodía local). Conceptos por factura con `porConcepto` de analisis.js.
@@ -243,7 +252,7 @@ Importador: descarta filas "caca*", unifica proveedores por mayúsculas/espacios
 (Firefox es snap: guardar capturas en el home, no en /tmp). `_prueba/index.html` se genera desde `index.html`
 (import map + base href): regenerarlo si cambia el HTML. Para frenar el servidor: `kill` por PID
 (no `pkill -f` con la ruta: mata al propio shell).
-Facturas: `_prueba/facturas.html?paso=tipo|cargar|cargar-pocos|crear|creado|meses|revisado|guardado|lista|lista-buscar|lista-imde|lista-extras|detalle|anular|anulada|anulada-filtro|anulada-detalle|cobro|cobro-tildadas|cobro-dialogo|cobro-hecho|cobro-vencidas|cobro-detalle|cobro-faltan|cobro-an|cobro-an-razon|cobro-an-grupo|cobro-an-servicio|cobro-an-tope|exportar|nc-cargar|nc-guardado|nc-anula-cargar|nc-anula|nc-anula-detalle|nc-parcial|nc-borrada|nc-anula-borrada|abonos|abonos-nofact|abonos-nofact-hecho|abonos-ficha|abonos-marcar|abonos-grupo|clientes|cliente-editar|vacio&pdf=1`
+Facturas: `_prueba/facturas.html?paso=tipo|cargar|cargar-pocos|crear|creado|meses|revisado|guardado|lista|lista-buscar|lista-imde|lista-extras|detalle|anular|anulada|anulada-filtro|anulada-detalle|cobro|cobro-tildadas|cobro-dialogo|cobro-hecho|cobro-vencidas|cobro-detalle|cobro-faltan|cobro-an|cobro-an-razon|cobro-an-grupo|cobro-an-servicio|cobro-an-tope|exportar|nc-cargar|nc-guardado|nc-anula-cargar|nc-anula|nc-anula-detalle|nc-parcial|nc-borrada|nc-anula-borrada|abonos|abonos-nofact|abonos-nofact-hecho|abonos-ficha|abonos-marcar|abonos-grupo|ret-sin-reglas|ret-nueva|ret-guardada|ret-lista|ret-detalle|ret-manual|ret-detalle-manual|ret-desde-factura|clientes|cliente-editar|vacio&pdf=1`
 (`exportar` manda las descargas a `_prueba/salida-<archivo>` vía POST `/salida/<nombre>`.) (`&pdf=1` alarga la demora de la captura a 18 s). Usa los PDF reales copiados en `_prueba/facturas/` (+ `lista.json`)
 y clientes de ejemplo sembrados en el stub. Los `nc*` cargan la NC real de `_prueba/nc/` (con `anula`/`parcial` siembran una
 factura 217 del cliente de la NC, por el total o por más). `_prueba/leer-nc.html` lee la NC → `_prueba/salida-nc.json`. Los pasos `cobro*` siembran las 15 facturas de `salida.json` con fechas
